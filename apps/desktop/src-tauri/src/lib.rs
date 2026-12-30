@@ -191,7 +191,7 @@ async fn open_stage_window(
         }
 
         let win = WebviewWindowBuilder::new(&app, "stage", url)
-            .title("Lớp Học Vui — Màn hình chiếu")
+            .title("Vật Lý Vui — Màn hình chiếu")
             .position(pos.x as f64, pos.y as f64)
             .inner_size(size.width as f64, size.height as f64)
             .fullscreen(want_fullscreen)
@@ -211,7 +211,7 @@ async fn open_stage_window(
     }
 
     WebviewWindowBuilder::new(&app, "stage", url)
-        .title("Lớp Học Vui — Màn hình chiếu (Transcreen)")
+        .title("Vật Lý Vui — Màn hình chiếu (Transcreen)")
         .inner_size(1100.0, 680.0)
         .fullscreen(false)
         .build()

@@ -47,7 +47,7 @@ export const WelcomeScreen: React.FC<{
       >
         <img
           src="/logo.svg"
-          alt="Lớp Học Vui"
+          alt="Vật Lý Vui"
           style={{
             width: 68,
             height: 68,
@@ -58,7 +58,7 @@ export const WelcomeScreen: React.FC<{
         />
 
         <h1 style={{ margin: '0 0 8px', fontSize: 26, fontWeight: 800, color: 'var(--vd-ink)' }}>
-          Chào mừng đến với <span className="vd-gt">Lớp Học Vui</span>
+          Chào mừng đến với <span className="vd-gt">Vật Lý Vui</span>
         </h1>
         <p style={{ margin: '0 0 24px', fontSize: 14, color: 'var(--vd-mute)' }}>
           Hãy nhập tên của thầy/cô để bắt đầu.

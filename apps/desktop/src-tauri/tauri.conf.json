@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lớp Học Vui",
+  "productName": "Vật Lý Vui",
   "version": "1.0.0",
   "identifier": "com.lanquiz.host",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "teacher",
-        "title": "Lớp Học Vui",
+        "title": "Vật Lý Vui",
         "width": 1280,
         "height": 800,
         "resizable": true

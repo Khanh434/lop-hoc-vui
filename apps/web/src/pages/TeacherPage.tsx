@@ -360,11 +360,11 @@ export const TeacherPage: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                   <img
                     src="/logo.svg"
-                    alt="Lớp Học Vui"
+                    alt="Vật Lý Vui"
                     style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0 }}
                   />
                   <span className="vd-gt" style={{ fontWeight: 800, fontSize: 16, whiteSpace: 'nowrap' }}>
-                    Lớp Học Vui
+                    Vật Lý Vui
                   </span>
                 </div>
               )}
