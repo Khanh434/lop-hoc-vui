@@ -9,6 +9,7 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
+      .mission-box { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 12px; border: 2px solid #10b981; }
       .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
       .calc-btn { padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); background: #f8fafc; font-weight: 700; font-size: 1rem; cursor: pointer; }
       .calc-op { background: #e0f2fe; color: #0369a1; }
@@ -16,7 +17,7 @@
     </style>
   </head>
   <body>
-    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở khóa ải đầu tiên...</div>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở khóa khoang đầu tiên...</div>
     <script>
       const GAME_ID = 'khi-ly-tuong-clapeyron-escape';
       let round = null, phase = 'WAITING', submitted = false, ansVal = '', calcExpr = '', revealData = null, timerId = null;
@@ -41,6 +42,7 @@
       MiniappSDK.net.on('CLAP_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
 
       function cPress(ch) {
+        MiniappSDK.sound.play('click');
         if (ch === 'C') calcExpr = '';
         else if (ch === '=') {
           try {
@@ -69,28 +71,31 @@
 
       function render() {
         const root = document.getElementById('app');
-        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">🔐 Đang chờ giáo viên mở ải...</div>'; return; }
-        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Hoàn tất giải mã!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chiếu.</p></div>'; return; }
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">🔐 Đang chờ giáo viên mở khoang thoát hiểm...</div>'; return; }
+        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Đã thoát khỏi trạm thành công!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chiếu.</p></div>'; return; }
         const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
         root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; font-weight:700;">
-            <span>Ải ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
+            <span>Khoang ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
           </div>
-          <div style="font-weight:700;">${round.prompt}</div>
-          ${round.hint ? `<div class="lq-muted" style="font-size:0.85rem;">💡 ${round.hint}</div>` : ''}
+          <div class="mission-box">
+            <div style="font-size:0.78rem; color:#34d399; font-weight:800; margin-bottom:4px;">NHIỆM VỤ ĐIỀU ÁP KHOANG</div>
+            <div style="font-weight:700; line-height:1.4;">${round.prompt}</div>
+            ${round.hint ? `<div style="font-size:0.82rem; color:#94a3b8; margin-top:6px;">💡 Gợi ý: ${round.hint}</div>` : ''}
+          </div>
           <div style="display:flex; gap:8px; align-items:center;">
-            <input id="ans-in" class="lq-input" type="number" step="any" placeholder="Nhập đáp số..." value="${ansVal}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} style="font-size:1.2rem; font-weight:700;" />
+            <input id="ans-in" class="lq-input" type="number" step="any" placeholder="Nhập mật mã khoang..." value="${ansVal}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} style="font-size:1.2rem; font-weight:700;" />
             <strong>${round.unit || ''}</strong>
           </div>
           ${phase === 'ACTIVE'
-            ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="submitCode()">${submitted ? 'Đã gửi mật mã ✓' : 'Mở khóa ải'}</button>`
-            : `<div class="lq-card" style="background:#f0fdf4;">Mật mã đúng: <strong>${revealData.answer} ${revealData.unit || ''}</strong></div>`}
-          <details style="margin-top:4px;">
-            <summary style="cursor:pointer; font-weight:600; color:var(--primary);">🧮 Máy tính nháp mini</summary>
+            ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="submitCode()">${submitted ? 'Đã nhập mật mã ✓' : '🔓 Mở khóa khoang'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4;">Mật mã chuẩn: <strong>${revealData.answer} ${revealData.unit || ''}</strong></div>`}
+          <details open style="margin-top:2px;">
+            <summary style="cursor:pointer; font-weight:600; color:var(--primary);">🧮 Máy tính điều áp mini</summary>
             <input id="calc-disp" class="lq-input" readonly value="${calcExpr}" placeholder="0" style="margin-top:6px; text-align:right; font-weight:700;" />
             <div class="calc-grid">
               ${['7','8','9','/','4','5','6','*','1','2','3','-','0','.','C','+'].map(k => `<button type="button" class="calc-btn ${'/+-*'.includes(k)?'calc-op':''}" onclick="cPress('${k}')">${k}</button>`).join('')}
-              <button type="button" class="calc-btn calc-eq" style="grid-column: span 4;" onclick="cPress('=')">= (Điền vào ô đáp số)</button>
+              <button type="button" class="calc-btn calc-eq" style="grid-column: span 4;" onclick="cPress('=')">= (Điền kết quả vào ô mật mã)</button>
             </div>
           </details>
         </div>`;

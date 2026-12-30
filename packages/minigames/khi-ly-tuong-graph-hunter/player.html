@@ -9,19 +9,17 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
-      .opt-btn { width: 100%; min-height: 60px; border: 3px solid transparent; border-radius: 12px; color: #fff; font-weight: 700; font-size: 1rem; padding: 10px 14px; text-align: left; cursor: pointer; }
-      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
-      .opt-sel { border-color: #111827; box-shadow: 0 0 0 4px rgba(99,102,241,.35); }
+      svg circle.node { cursor: pointer; transition: r 0.1s; }
     </style>
   </head>
   <body>
-    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên chiếu đồ thị...</div>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở lưới tọa độ...</div>
     <script>
       const GAME_ID = 'khi-ly-tuong-graph-hunter';
-      let round = null, phase = 'WAITING', choice = null, correctIndex = null, timerId = null;
+      let round = null, phase = 'WAITING', selX = null, selY = null, submitted = false, revealData = null, timerId = null;
 
       MiniappSDK.net.on('GRAPH_START', (d) => {
-        round = d; phase = 'ACTIVE'; choice = null; correctIndex = null;
+        round = d; phase = 'ACTIVE'; selX = null; selY = null; submitted = false; revealData = null;
         clearInterval(timerId);
         timerId = setInterval(() => {
           const el = document.getElementById('p-rem');
@@ -31,23 +29,78 @@
       });
 
       MiniappSDK.net.on('GRAPH_REVEAL', (d) => {
-        clearInterval(timerId); phase = 'REVEALED'; correctIndex = d.correctIndex;
-        MiniappSDK.sound.play(choice === correctIndex ? 'correct' : 'wrong');
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        const ok = submitted && selX === d.x2 && selY === d.y2;
+        MiniappSDK.sound.play(ok ? 'correct' : 'wrong');
         render();
       });
 
       MiniappSDK.net.on('GRAPH_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
 
-      function pick(i) {
-        if (choice !== null || phase !== 'ACTIVE') return;
-        choice = i; MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('GRAPH_SUBMIT', { choice: i });
+      function pickPoint(x, y) {
+        if (submitted || phase !== 'ACTIVE' || (x === round.x1 && y === round.y1)) return;
+        selX = x; selY = y;
+        MiniappSDK.sound.play('click');
         render();
+      }
+
+      function submitGraph() {
+        if (submitted || phase !== 'ACTIVE' || selX === null) return;
+        submitted = true; MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('GRAPH_SUBMIT', { x2: selX, y2: selY });
+        render();
+      }
+
+      function toPx(x, y) { return { px: 38 + x * 52, py: 222 - y * 44 }; }
+
+      function renderGridSvg() {
+        const [yLabel, xLabel] = (round.axes || 'p-V').split('-');
+        const p1 = toPx(round.x1, round.y1);
+        let lines = '';
+        for (let i = 1; i <= 4; i++) {
+          const gx = 38 + i * 52, gy = 222 - i * 44;
+          lines += `<line x1="${gx}" y1="22" x2="${gx}" y2="222" stroke="#334155" stroke-dasharray="4 4" />`;
+          lines += `<line x1="38" y1="${gy}" x2="266" y2="${gy}" stroke="#334155" stroke-dasharray="4 4" />`;
+          lines += `<text x="${gx}" y="238" fill="#94a3b8" font-size="12" text-anchor="middle">${i}</text>`;
+          lines += `<text x="24" y="${gy + 4}" fill="#94a3b8" font-size="12" text-anchor="end">${i}</text>`;
+        }
+        let userPath = '';
+        if (selX !== null) {
+          const p2 = toPx(selX, selY);
+          userPath = round.curve === 'hyperbola'
+            ? `<path d="M ${p1.px} ${p1.py} Q ${(p1.px+p2.px)/2 - 18} ${(p1.py+p2.py)/2 + 18} ${p2.px} ${p2.py}" fill="none" stroke="#38bdf8" stroke-width="4" />`
+            : `<line x1="${p1.px}" y1="${p1.py}" x2="${p2.px}" y2="${p2.py}" stroke="#38bdf8" stroke-width="4" />`;
+        }
+        let ansPath = '';
+        if (phase === 'REVEALED' && revealData) {
+          const pa = toPx(revealData.x2, revealData.y2);
+          ansPath = `<line x1="${p1.px}" y1="${p1.py}" x2="${pa.px}" y2="${pa.py}" stroke="#4ade80" stroke-width="4" stroke-dasharray="6 4" />
+                     <circle cx="${pa.px}" cy="${pa.py}" r="11" fill="none" stroke="#4ade80" stroke-width="3" />`;
+        }
+        let nodes = '';
+        for (let x = 1; x <= 4; x++) {
+          for (let y = 1; y <= 4; y++) {
+            const { px, py } = toPx(x, y);
+            const is1 = x === round.x1 && y === round.y1;
+            const isSel = x === selX && y === selY;
+            nodes += `<circle class="node" cx="${px}" cy="${py}" r="${is1 || isSel ? 10 : 7}" fill="${is1 ? '#facc15' : isSel ? '#38bdf8' : '#64748b'}" onclick="pickPoint(${x},${y})" />`;
+            if (is1) nodes += `<text x="${px}" y="${py - 13}" fill="#facc15" font-size="12" font-weight="800" text-anchor="middle">1</text>`;
+            if (isSel) nodes += `<text x="${px}" y="${py - 13}" fill="#38bdf8" font-size="12" font-weight="800" text-anchor="middle">2</text>`;
+          }
+        }
+        return `<svg viewBox="0 0 280 248" style="width:100%; max-width:340px; background:#0f172a; border-radius:12px; margin:0 auto; display:block;">
+          <line x1="38" y1="16" x2="38" y2="222" stroke="#e2e8f0" stroke-width="2.5" />
+          <line x1="38" y1="222" x2="268" y2="222" stroke="#e2e8f0" stroke-width="2.5" />
+          <text x="20" y="24" fill="#e2e8f0" font-size="14" font-weight="800">${yLabel}</text>
+          <text x="262" y="238" fill="#e2e8f0" font-size="14" font-weight="800">${xLabel}</text>
+          <text x="24" y="236" fill="#94a3b8" font-size="12">O</text>
+          ${lines}${userPath}${ansPath}${nodes}
+        </svg>`;
       }
 
       function render() {
         const root = document.getElementById('app');
-        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">📈 Đang chờ giáo viên mở đồ thị...</div>'; return; }
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">📈 Đang chờ giáo viên mở lưới tọa độ...</div>'; return; }
         if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Đã kết thúc!</h3><p class="lq-muted">Xem kết quả trên màn hình chính.</p></div>'; return; }
         const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
         root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
@@ -55,10 +108,13 @@
             <span>Đồ thị ${round.index+1}/${round.total} [${round.axes}]</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
           </div>
           <div style="font-weight:700;">${round.prompt}</div>
-          ${round.options.map((o, i) => `
-            <button class="opt-btn opt-${i} ${choice === i ? 'opt-sel' : ''}" ${choice !== null || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="pick(${i})">
-              ${String.fromCharCode(65+i)}. ${o} ${phase === 'REVEALED' && correctIndex === i ? ' ✓' : ''}
-            </button>`).join('')}
+          ${renderGridSvg()}
+          <div class="lq-muted" style="text-align:center; font-size:0.88rem;">
+            ${selX ? `Đang chọn: (1) → (${selX}, ${selY})` : 'Chạm vào 1 điểm trên lưới để chọn Trạng thái 2'}
+          </div>
+          ${phase === 'ACTIVE'
+            ? `<button class="lq-btn lq-btn-primary" ${submitted || selX === null ? 'disabled' : ''} onclick="submitGraph()">${submitted ? 'Đã chốt đồ thị ✓' : 'Chốt đường vẽ'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4; text-align:center;">Tọa độ chuẩn: <strong>(${revealData.x2}, ${revealData.y2})</strong></div>`}
         </div>`;
       }
 

@@ -9,34 +9,22 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
-      .opt-btn { width: 100%; min-height: 58px; border: 2px solid transparent; border-radius: 12px; color: #fff; font-weight: 700; font-size: 1rem; padding: 10px 14px; text-align: left; cursor: pointer; }
-      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
-      .opt-sel { border-color: #111827; box-shadow: 0 0 0 4px rgba(37,99,235,.3); }
-      .piston-box { border: 3px solid #475569; border-radius: 12px; height: 90px; position: relative; overflow: hidden; background: #f8fafc; }
-      .gas-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #38bdf8, #0284c7); opacity: 0.75; transition: width 0.08s linear; }
-      .plunger { position: absolute; top: 0; bottom: 0; width: 12px; background: #1e293b; transition: left 0.08s linear; }
+      .piston-box { border: 3px solid #475569; border-radius: 12px; height: 84px; position: relative; overflow: hidden; background: #f8fafc; }
+      .gas-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #38bdf8, #0284c7); opacity: 0.78; transition: width 0.1s linear; }
+      .plunger { position: absolute; top: 0; bottom: 0; width: 12px; background: #1e293b; transition: left 0.1s linear; }
+      .weight-pill { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; border-radius: 8px; background: #1e293b; color: #fde047; font-weight: 800; font-size: 0.85rem; }
+      .ctrl-row { display: flex; gap: 10px; justify-content: center; align-items: center; }
     </style>
   </head>
   <body>
-    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên bắt đầu thí nghiệm...</div>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở phòng thí nghiệm...</div>
     <script>
       const GAME_ID = 'khi-ly-tuong-boyle-lab';
-      let round = null;
-      let phase = 'WAITING';
-      let currentV = 4;
-      let choice = null;
-      let submitted = false;
-      let revealData = null;
-      let timerId = null;
+      let round = null, phase = 'WAITING', currentV = 4, weights = 0, submitted = false, revealData = null, timerId = null;
 
       MiniappSDK.net.on('BOYLE_START', (d) => {
-        round = d;
-        phase = 'ACTIVE';
-        currentV = d.v1 || 4;
-        choice = null;
-        submitted = false;
-        revealData = null;
-        if (timerId) clearInterval(timerId);
+        round = d; phase = 'ACTIVE'; currentV = d.v1 || 4; weights = 0; submitted = false; revealData = null;
+        clearInterval(timerId);
         timerId = setInterval(() => {
           const el = document.getElementById('p-rem');
           if (el && round) el.textContent = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000)) + 's';
@@ -45,98 +33,114 @@
       });
 
       MiniappSDK.net.on('BOYLE_REVEAL', (d) => {
-        clearInterval(timerId);
-        phase = 'REVEALED';
-        revealData = d;
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
         let ok = false;
-        if (d.type === 'piston' && submitted) {
-          const pUser = (round.p1 * round.v1) / currentV;
-          ok = Math.abs(pUser - round.targetP) / round.targetP * 100 <= round.tolerancePct;
-        } else if (d.type === 'mcq') {
-          ok = choice === d.correctIndex;
+        if (submitted) {
+          if (round.mode === 'piston') {
+            const pUser = (round.p1 * round.v1) / currentV;
+            ok = Math.abs(pUser - d.targetP) / d.targetP * 100 <= round.tolerancePct;
+          } else {
+            const pUser = round.p1 + weights * 50;
+            const vUser = (round.p1 * round.v1) / pUser;
+            ok = Math.abs(vUser - d.targetV) / d.targetV * 100 <= round.tolerancePct;
+          }
         }
         MiniappSDK.sound.play(ok ? 'correct' : 'wrong');
         render();
       });
 
-      MiniappSDK.net.on('BOYLE_FINISH', () => {
-        clearInterval(timerId);
-        phase = 'FINISHED';
-        render();
-      });
+      MiniappSDK.net.on('BOYLE_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
 
       function onSlide(val) {
         if (submitted || phase !== 'ACTIVE') return;
         currentV = Number(val);
-        const pNow = (round.p1 * round.v1) / currentV;
-        document.getElementById('v-val').textContent = currentV.toFixed(2) + ' L';
-        document.getElementById('p-val').textContent = pNow.toFixed(1) + ' kPa';
-        const pct = Math.min(95, Math.max(8, (currentV / (round.vMax || 8)) * 100));
-        document.getElementById('gas-fill').style.width = pct + '%';
-        document.getElementById('plunger').style.left = pct + '%';
+        updateVisual();
       }
 
-      function submitPiston() {
+      function chgWeight(delta) {
         if (submitted || phase !== 'ACTIVE') return;
-        submitted = true;
-        MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('BOYLE_SUBMIT', { v: currentV });
+        weights = Math.max(0, Math.min(8, weights + delta));
+        MiniappSDK.sound.play('click');
         render();
       }
 
-      function submitMcq(i) {
+      function updateVisual() {
+        const pNow = round.mode === 'piston' ? (round.p1 * round.v1) / currentV : (round.p1 + weights * 50);
+        const vNow = round.mode === 'piston' ? currentV : (round.p1 * round.v1) / pNow;
+        const pct = Math.min(95, Math.max(8, (vNow / (round.vMax || 8)) * 100));
+        const vEl = document.getElementById('v-val'); if (vEl) vEl.textContent = vNow.toFixed(2) + ' L';
+        const pEl = document.getElementById('p-val'); if (pEl) pEl.textContent = pNow.toFixed(1) + ' kPa';
+        const gf = document.getElementById('gas-fill'); if (gf) gf.style.width = pct + '%';
+        const pl = document.getElementById('plunger'); if (pl) pl.style.left = pct + '%';
+        const dot = document.getElementById('pv-dot');
+        if (dot) {
+          const cx = 30 + (vNow / (round.vMax || 8)) * 220;
+          const cy = Math.max(12, Math.min(110, 115 - (pNow / 320) * 95));
+          dot.setAttribute('cx', cx.toFixed(1));
+          dot.setAttribute('cy', cy.toFixed(1));
+        }
+      }
+
+      function submitLab() {
         if (submitted || phase !== 'ACTIVE') return;
-        choice = i;
-        submitted = true;
-        MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('BOYLE_SUBMIT', { choice: i });
+        submitted = true; MiniappSDK.sound.play('select');
+        if (round.mode === 'piston') MiniappSDK.net.sendToTeacher('BOYLE_SUBMIT', { v: currentV });
+        else MiniappSDK.net.sendToTeacher('BOYLE_SUBMIT', { p: round.p1 + weights * 50 });
         render();
       }
 
       function render() {
         const root = document.getElementById('app');
-        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">Đang chờ giáo viên bắt đầu...</div>'; return; }
-        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Đã kết thúc phiên!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chính.</p></div>'; return; }
-
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">🧪 Đang chờ giáo viên mở thí nghiệm...</div>'; return; }
+        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Kết thúc thí nghiệm!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chính.</p></div>'; return; }
         const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
-        if (round.type === 'piston') {
-          const pNow = (round.p1 * round.v1) / currentV;
-          const pct = Math.min(95, Math.max(8, (currentV / (round.vMax || 8)) * 100));
-          root.innerHTML = `
-            <div class="lq-card" style="display:flex; flex-direction:column; gap:12px;">
-              <div style="display:flex; justify-content:space-between; font-weight:700;">
-                <span>Thử thách ${round.index + 1}/${round.total}</span>
-                <span id="p-rem" style="color:var(--primary);">${rem}s</span>
-              </div>
-              <div style="font-weight:700;">${round.prompt}</div>
-              <div class="piston-box">
-                <div id="gas-fill" class="gas-fill" style="width:${pct}%"></div>
-                <div id="plunger" class="plunger" style="left:${pct}%"></div>
-              </div>
-              <div style="display:flex; justify-content:space-between; font-size:1.05rem; font-weight:700;">
-                <span>V = <span id="v-val">${currentV.toFixed(2)} L</span></span>
-                <span>p = <span id="p-val" style="color:#0284c7;">${pNow.toFixed(1)} kPa</span></span>
-              </div>
-              <input type="range" min="0.5" max="${round.vMax || 8}" step="0.05" value="${currentV}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} oninput="onSlide(this.value)" />
-              ${phase === 'ACTIVE'
-                ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="submitPiston()">${submitted ? 'Đã chốt kết quả ✓' : 'Chốt vị trí Pít-tông'}</button>`
-                : `<div class="lq-card" style="background:#f0fdf4;">Đáp án chuẩn: V₂ = <strong>${revealData.targetV.toFixed(2)} L</strong> (p₂ = ${revealData.targetP} kPa)</div>`}
-            </div>`;
-        } else {
-          root.innerHTML = `
-            <div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
-              <div style="display:flex; justify-content:space-between; font-weight:700;">
-                <span>Câu ${round.index + 1}/${round.total}</span>
-                <span id="p-rem" style="color:var(--primary);">${rem}s</span>
-              </div>
-              <div style="font-weight:700; margin-bottom:4px;">${round.prompt}</div>
-              ${round.options.map((opt, i) => `
-                <button class="opt-btn opt-${i} ${choice === i ? 'opt-sel' : ''}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="submitMcq(${i})">
-                  ${String.fromCharCode(65 + i)}. ${opt}
-                  ${phase === 'REVEALED' && revealData.correctIndex === i ? ' ✓' : ''}
-                </button>`).join('')}
-            </div>`;
-        }
+        const pNow = round.mode === 'piston' ? (round.p1 * round.v1) / currentV : (round.p1 + weights * 50);
+        const vNow = round.mode === 'piston' ? currentV : (round.p1 * round.v1) / pNow;
+        const pct = Math.min(95, Math.max(8, (vNow / (round.vMax || 8)) * 100));
+        const cx = 30 + (vNow / (round.vMax || 8)) * 220;
+        const cy = Math.max(12, Math.min(110, 115 - (pNow / 320) * 95));
+        const k = round.p1 * round.v1;
+        const curvePts = Array.from({ length: 16 }, (_, i) => {
+          const vv = 0.6 + (i / 15) * ((round.vMax || 8) - 0.6);
+          const pp = k / vv;
+          return `${(30 + (vv / (round.vMax || 8)) * 220).toFixed(1)},${Math.max(10, Math.min(112, 115 - (pp / 320) * 95)).toFixed(1)}`;
+        }).join(' ');
+
+        root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; font-weight:700;">
+            <span>Thí nghiệm ${round.index + 1}/${round.total}</span>
+            <span id="p-rem" style="color:var(--primary);">${rem}s</span>
+          </div>
+          <div style="font-weight:700;">${round.prompt}</div>
+          <div class="piston-box">
+            <div id="gas-fill" class="gas-fill" style="width:${pct}%"></div>
+            <div id="plunger" class="plunger" style="left:${pct}%"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-weight:800;">
+            <span>V = <span id="v-val">${vNow.toFixed(2)} L</span></span>
+            <span>p = <span id="p-val" style="color:#0284c7;">${pNow.toFixed(1)} kPa</span></span>
+          </div>
+          <svg viewBox="0 0 270 128" style="width:100%; height:110px; background:#0f172a; border-radius:10px;">
+            <line x1="28" y1="10" x2="28" y2="115" stroke="#64748b" stroke-width="2" />
+            <line x1="28" y1="115" x2="255" y2="115" stroke="#64748b" stroke-width="2" />
+            <polyline fill="none" stroke="#38bdf8" stroke-width="3" points="${curvePts}" />
+            <circle id="pv-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6" fill="#facc15" />
+            <text x="14" y="20" fill="#94a3b8" font-size="11">p</text>
+            <text x="248" y="124" fill="#94a3b8" font-size="11">V</text>
+          </svg>
+          ${round.mode === 'piston' ? `
+            <input type="range" min="0.6" max="${round.vMax || 8}" step="0.05" value="${currentV}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} oninput="onSlide(this.value)" />
+          ` : `
+            <div class="ctrl-row">
+              <button class="lq-btn lq-btn-secondary" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="chgWeight(-1)">-1 Quả cân</button>
+              <span class="weight-pill">${weights} quả (+${weights * 50} kPa)</span>
+              <button class="lq-btn lq-btn-secondary" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="chgWeight(1)">+1 Quả cân</button>
+            </div>
+          `}
+          ${phase === 'ACTIVE'
+            ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="submitLab()">${submitted ? 'Đã chốt số liệu ✓' : 'Chốt trạng thái thí nghiệm'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4;">Kết quả chuẩn: V₂ = <strong>${revealData.targetV.toFixed(2)} L</strong> · p₂ = <strong>${revealData.targetP.toFixed(1)} kPa</strong></div>`}
+        </div>`;
       }
 
       MiniappSDK.onInit(() => render());

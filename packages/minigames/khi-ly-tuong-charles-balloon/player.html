@@ -9,19 +9,18 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
-      .opt-btn { width: 100%; min-height: 58px; border: 2px solid transparent; border-radius: 12px; color: #fff; font-weight: 700; font-size: 1rem; padding: 10px 14px; text-align: left; cursor: pointer; }
-      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
-      .opt-sel { border-color: #111827; box-shadow: 0 0 0 4px rgba(249,115,22,.35); }
+      .balloon-stage { height: 110px; border-radius: 14px; background: linear-gradient(180deg, #0284c7, #bae6fd); display: flex; align-items: center; justify-content: space-around; padding: 10px; color: #0f172a; }
+      .ctrl-row { display: flex; gap: 8px; justify-content: center; align-items: center; }
     </style>
   </head>
   <body>
     <div id="app" class="lq-card" style="text-align:center;">Đang chờ khinh khí cầu cất cánh...</div>
     <script>
       const GAME_ID = 'khi-ly-tuong-charles-balloon';
-      let round = null, phase = 'WAITING', submitted = false, choice = null, numVal = '', revealData = null, timerId = null;
+      let round = null, phase = 'WAITING', tempC = 27, submitted = false, revealData = null, timerId = null;
 
       MiniappSDK.net.on('CHARLES_START', (d) => {
-        round = d; phase = 'ACTIVE'; submitted = false; choice = null; numVal = ''; revealData = null;
+        round = d; phase = 'ACTIVE'; tempC = d.t1 ?? 27; submitted = false; revealData = null;
         clearInterval(timerId);
         timerId = setInterval(() => {
           const el = document.getElementById('p-rem');
@@ -32,29 +31,43 @@
 
       MiniappSDK.net.on('CHARLES_REVEAL', (d) => {
         clearInterval(timerId); phase = 'REVEALED'; revealData = d;
-        let ok = false;
-        if (d.type === 'numeric' && submitted) ok = Math.abs(Number(numVal) - d.answer) <= Math.max(0.01, Math.abs(d.answer) * 0.03);
-        else if (d.type === 'mcq') ok = choice === d.correctIndex;
+        const ok = submitted && Math.abs(tempC - d.targetT) <= (round.toleranceC || 12);
         MiniappSDK.sound.play(ok ? 'correct' : 'wrong');
         render();
       });
 
       MiniappSDK.net.on('CHARLES_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
 
-      function sendNum() {
-        const v = document.getElementById('num-in').value.trim();
-        if (!v || Number.isNaN(Number(v))) return alert('Hãy nhập một số hợp lệ!');
-        numVal = v; submitted = true;
-        MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('CHARLES_SUBMIT', { value: Number(v) });
-        render();
+      function setTemp(val) {
+        if (submitted || phase !== 'ACTIVE') return;
+        tempC = Math.max(round.tMin ?? -50, Math.min(round.tMax ?? 450, Number(val)));
+        updateVisual();
       }
 
-      function sendMcq(i) {
+      function stepTemp(delta) {
         if (submitted || phase !== 'ACTIVE') return;
-        choice = i; submitted = true;
-        MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('CHARLES_SUBMIT', { choice: i });
+        MiniappSDK.sound.play('click');
+        setTemp(tempC + delta);
+        const sl = document.getElementById('t-slider'); if (sl) sl.value = tempC;
+      }
+
+      function updateVisual() {
+        const tempK = tempC + 273;
+        const curVal = round.val1 * (tempK / (round.t1 + 273));
+        const tcEl = document.getElementById('t-c'); if (tcEl) tcEl.textContent = tempC + '°C';
+        const tkEl = document.getElementById('t-k'); if (tkEl) tkEl.textContent = tempK + ' K';
+        const vEl = document.getElementById('v-cur'); if (vEl) vEl.textContent = curVal.toFixed(1) + ' ' + (round.unit || '');
+        const bIcon = document.getElementById('b-icon');
+        if (bIcon) {
+          const scale = Math.max(0.65, Math.min(1.55, curVal / round.val1));
+          bIcon.style.transform = `scale(${scale.toFixed(2)})`;
+        }
+      }
+
+      function lockValve() {
+        if (submitted || phase !== 'ACTIVE') return;
+        submitted = true; MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('CHARLES_SUBMIT', { tempC });
         render();
       }
 
@@ -63,23 +76,36 @@
         if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">🎈 Đang chờ giáo viên cho khinh khí cầu cất cánh...</div>'; return; }
         if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Chuyến bay kết thúc!</h3><p class="lq-muted">Xem bảng xếp hạng độ cao trên màn hình chiếu.</p></div>'; return; }
         const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        const tempK = tempC + 273;
+        const curVal = round.val1 * (tempK / (round.t1 + 273));
+        const scale = Math.max(0.65, Math.min(1.55, curVal / round.val1));
+
         root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; font-weight:700;">
-            <span>Chặng ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
+            <span>Chặng ${round.index+1}/${round.total} (${round.mode === 'isobaric' ? 'Đẳng áp' : 'Đẳng tích'})</span>
+            <span id="p-rem" style="color:var(--primary);">${rem}s</span>
           </div>
           <div style="font-weight:700;">${round.prompt}</div>
-          ${round.type === 'numeric' ? `
-            <div style="display:flex; gap:8px; align-items:center;">
-              <input id="num-in" class="lq-input" type="number" step="any" placeholder="Nhập đáp số..." value="${numVal}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} style="font-size:1.2rem; font-weight:700;" />
-              <strong style="white-space:nowrap;">${round.unit || ''}</strong>
+          <div class="balloon-stage">
+            <div id="b-icon" style="font-size:3rem; transition:transform 0.15s ease; transform:scale(${scale.toFixed(2)});">${round.mode === 'isobaric' ? '🎈' : '🧯'}</div>
+            <div style="background:rgba(255,255,255,0.88); padding:8px 12px; border-radius:10px; text-align:right;">
+              <div style="font-size:0.85rem; color:#475569;">Hiện tại</div>
+              <div id="v-cur" style="font-size:1.25rem; font-weight:800; color:#ea580c;">${curVal.toFixed(1)} ${round.unit || ''}</div>
+              <div style="font-size:0.8rem; color:#334155;">Mục tiêu: <strong>${round.targetVal} ${round.unit || ''}</strong></div>
             </div>
-            ${phase === 'ACTIVE'
-              ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="sendNum()">${submitted ? 'Đã đốt lửa ✓' : 'Gửi đáp án & Bay lên'}</button>`
-              : `<div class="lq-card" style="background:#f0fdf4;">Đáp án chuẩn: <strong>${revealData.answer} ${revealData.unit || ''}</strong></div>`}
-          ` : round.options.map((o, i) => `
-            <button class="opt-btn opt-${i} ${choice === i ? 'opt-sel' : ''}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="sendMcq(${i})">
-              ${String.fromCharCode(65+i)}. ${o} ${phase === 'REVEALED' && revealData.correctIndex === i ? ' ✓' : ''}
-            </button>`).join('')}
+          </div>
+          <div style="display:flex; justify-content:space-between; font-weight:800;">
+            <span>Nhiệt độ: <span id="t-c" style="color:#dc2626;">${tempC}°C</span></span>
+            <span>Tuyệt đối: <span id="t-k" style="color:#0284c7;">${tempK} K</span></span>
+          </div>
+          <input id="t-slider" type="range" min="${round.tMin ?? -50}" max="${round.tMax ?? 450}" step="1" value="${tempC}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} oninput="setTemp(this.value)" />
+          <div class="ctrl-row">
+            <button class="lq-btn lq-btn-secondary" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="stepTemp(-10)">❄️ -10°C</button>
+            <button class="lq-btn lq-btn-secondary" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="stepTemp(10)">🔥 +10°C</button>
+          </div>
+          ${phase === 'ACTIVE'
+            ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="lockValve()">${submitted ? 'Đã giữ van nhiệt ✓' : 'Giữ ổn định & Bay lên'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4;">Nhiệt độ chuẩn: <strong>${revealData.targetT}°C (${revealData.targetT + 273} K)</strong></div>`}
         </div>`;
       }
 

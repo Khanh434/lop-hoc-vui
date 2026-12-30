@@ -9,7 +9,7 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; color: #f8fafc; padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
-      .panel { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
+      .panel { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
       .sky-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; height: 220px; background: linear-gradient(180deg, rgba(14,165,233,0.28), rgba(251,146,60,0.18)); border-radius: 14px; padding: 14px; }
       .b-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
       .b-bar { width: 46px; border-radius: 23px 23px 8px 8px; background: linear-gradient(180deg, #fb923c, #ef4444); display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; font-weight: 800; transition: height 0.5s ease; }
@@ -39,8 +39,7 @@
       });
       MiniappSDK.net.on('CHARLES_PROGRESS', (d) => {
         subCount = d.count || 0;
-        const el = document.getElementById('s-sub');
-        if (el) el.textContent = subCount;
+        const el = document.getElementById('s-sub'); if (el) el.textContent = subCount;
       });
       MiniappSDK.net.on('CHARLES_REVEAL', (d) => {
         clearInterval(timerId); phase = 'REVEALED'; revealData = d;
@@ -66,14 +65,13 @@
         const maxPts = Math.max(100, ...top.map(t => t.sessionPoints));
         root.innerHTML = `
           <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
-            <div style="font-size:1.3rem; font-weight:700;">Chặng ${round.index+1}/${round.total} · Đã nộp: <span id="s-sub">${subCount}</span></div>
+            <div style="font-size:1.3rem; font-weight:700;">Chặng ${round.index+1}/${round.total} · Đã giữ van: <span id="s-sub">${subCount}</span></div>
             <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#fb923c;">${rem}s</div>
           </div>
-          <div class="panel" style="font-size:1.8rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          <div class="panel" style="font-size:1.75rem; font-weight:800; text-align:center;">${round.prompt}</div>
           ${phase === 'REVEALED' ? `
             <div class="panel" style="text-align:center; font-size:1.5rem; color:#4ade80; font-weight:800;">
-              ✓ Đáp án chuẩn: ${revealData.type === 'numeric' ? `${revealData.answer} ${revealData.unit || ''}` : `${String.fromCharCode(65 + revealData.correctIndex)}. ${round.options[revealData.correctIndex]}`}
-              (${revealData.okCount}/${revealData.totalSub} bạn đúng)
+              ✓ Nhiệt độ chuẩn: ${revealData.targetT}°C (${revealData.targetT + 273} K) · ${revealData.okCount}/${revealData.totalSub} bạn đạt chuẩn!
             </div>
             <div class="sky-track">
               ${top.map(t => {
@@ -81,11 +79,13 @@
                 return `<div class="b-col"><div class="b-bar" style="height:${h}px;">🎈</div><div style="font-size:0.85rem; margin-top:6px; text-align:center;">${t.fullName.split(' ').slice(-1)[0]} (${t.sessionPoints}m)</div></div>`;
               }).join('')}
             </div>` : `
-            <div class="panel" style="flex:1; display:flex; align-items:center; justify-content:center; font-size:1.4rem; color:#cbd5e1;">
-              ${round.type === 'numeric' ? 'Học sinh đang tính toán và nhập đáp số trên điện thoại...' : `
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; width:100%;">
-                  ${round.options.map((o, i) => `<div style="padding:18px; border-radius:12px; background:rgba(255,255,255,0.1); font-weight:700;">${String.fromCharCode(65+i)}. ${o}</div>`).join('')}
-                </div>`}
+            <div class="panel" style="flex:1; display:flex; align-items:center; justify-content:center; gap:24px; font-size:1.4rem; color:#e2e8f0;">
+              <div style="font-size:4rem;">${round.mode === 'isobaric' ? '🎈' : '🧯'}</div>
+              <div>
+                <div>Ban đầu: <strong>${round.t1}°C (${round.t1 + 273} K)</strong> · <strong>${round.val1} ${round.unit || ''}</strong></div>
+                <div style="color:#fb923c; margin-top:6px;">Mục tiêu: <strong>${round.targetVal} ${round.unit || ''}</strong></div>
+                <div style="font-size:1rem; color:#94a3b8; margin-top:8px;">Học sinh đang điều chỉnh mỏ đốt trên điện thoại...</div>
+              </div>
             </div>`}`;
       }
 

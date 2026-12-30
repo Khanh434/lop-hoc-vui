@@ -18,30 +18,23 @@
     <script>
       const GAME_ID = 'khi-ly-tuong-charles-balloon';
       const FALLBACK = [
-        { id: 'c1', type: 'numeric', prompt: 'Khinh khí cầu chứa khí ở 27°C, thể tích 40 m³. Đốt nóng đẳng áp lên 327°C thì thể tích là bao nhiêu m³?', answer: 80, unit: 'm³', points: 120 },
-        { id: 'c2', type: 'numeric', prompt: 'Bình kín chứa khí ở 27°C có áp suất 100 kPa. Tăng lên 177°C thì áp suất là bao nhiêu kPa?', answer: 150, unit: 'kPa', points: 130 },
-        { id: 'c3', type: 'mcq', prompt: 'Trong hệ (V - T), đường đẳng áp của một lượng khí xác định có dạng:', options: ['Đường thẳng kéo dài đi qua gốc tọa độ', 'Đường hypebol', 'Đường thẳng song song trục T', 'Đường tròn'], correctIndex: 0, points: 100 },
-        { id: 'c4', type: 'numeric', prompt: 'Nhiệt độ tuyệt đối 0 K tương ứng với bao nhiêu °C?', answer: -273, unit: '°C', points: 100 },
-        { id: 'c5', type: 'mcq', prompt: 'Làm lạnh đẳng tích làm áp suất giảm 2 lần thì nhiệt độ tuyệt đối T:', options: ['Tăng 2 lần', 'Giảm 2 lần', 'Giảm 4 lần', 'Không đổi'], correctIndex: 1, points: 100 }
+        { id: 'cb1', mode: 'isobaric', prompt: 'Chặng 1 (Đẳng áp): Khinh khí cầu ở 27°C (300 K) có thể tích 40 m³. Hãy điều chỉnh mỏ đốt để thể tích tăng lên 60 m³ vượt qua dãy núi!', t1: 27, val1: 40, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 130 },
+        { id: 'cb2', mode: 'isochoric', prompt: 'Chặng 2 (Đẳng tích): Bình gas kín ở 27°C (300 K) có áp suất 100 kPa. Chỉnh nhiệt độ để áp suất đạt đúng 150 kPa!', t1: 27, val1: 100, targetVal: 150, unit: 'kPa', tMin: -50, tMax: 450, points: 140 },
+        { id: 'cb3', mode: 'isobaric', prompt: 'Chặng 3 (Đẳng áp): Làm nguội nhẹ để hạ độ cao! Từ 127°C (400 K), V₁ = 80 m³, hãy hạ nhiệt độ để thể tích còn 60 m³.', t1: 127, val1: 80, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 130 },
+        { id: 'cb4', mode: 'isochoric', prompt: 'Chặng 4 (Đẳng tích): Đưa lốp xe về áp suất chuẩn 200 kPa! Hiện tại ở -23°C (250 K), áp suất đang là 125 kPa.', t1: -23, val1: 125, targetVal: 200, unit: 'kPa', tMin: -50, tMax: 450, points: 150 },
+        { id: 'cb5', mode: 'isobaric', prompt: 'Chặng 5 (Đẳng áp): Tăng tốc về đích! Ở 27°C, V₁ = 30 m³. Đốt nóng để thể tích tăng gấp đôi lên 60 m³!', t1: 27, val1: 30, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 140 }
       ];
 
-      let items = [];
-      let cfg = { durationSec: 25, tolerancePct: 2, autoAdvance: true };
-      let idx = -1;
-      let phase = 'READY';
-      let endsAt = 0;
-      let timerId = null;
-      let autoId = null;
-      let participants = [];
-      let onlineCount = 0;
-      let submissions = new Map();
+      let items = [], cfg = { durationSec: 25, toleranceC: 12, autoAdvance: true };
+      let idx = -1, phase = 'READY', endsAt = 0, timerId = null, autoId = null;
+      let participants = [], onlineCount = 0, submissions = new Map();
 
       async function initLoad() {
         try {
           const c = await MiniappSDK.storage.get('config');
           if (c) cfg = { ...cfg, ...c };
-          await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS charles_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
-          const rows = await MiniappSDK.sql.query('SELECT * FROM charles_items ORDER BY order_index ASC');
+          await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS charles_v2 (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+          const rows = await MiniappSDK.sql.query('SELECT * FROM charles_v2 ORDER BY order_index ASC');
           items = rows.length ? rows.map(r => JSON.parse(r.payload_json)) : FALLBACK;
         } catch { items = FALLBACK; }
         render();
@@ -53,18 +46,17 @@
         clearTimeout(autoId); clearInterval(timerId);
         if (idx >= items.length) { finishGame(); return; }
         const q = items[idx];
-        phase = 'ACTIVE';
-        submissions.clear();
+        phase = 'ACTIVE'; submissions.clear();
         endsAt = Date.now() + cfg.durationSec * 1000;
         MiniappSDK.sound.play('round-start');
         MiniappSDK.net.broadcast('CHARLES_START', {
-          index: idx, total: items.length, type: q.type, prompt: q.prompt,
-          unit: q.unit, options: q.options, endsAt
+          index: idx, total: items.length, mode: q.mode, prompt: q.prompt,
+          t1: q.t1, val1: q.val1, targetVal: q.targetVal, unit: q.unit, tMin: q.tMin ?? -50, tMax: q.tMax ?? 450,
+          toleranceC: cfg.toleranceC, endsAt
         });
         timerId = setInterval(() => {
           const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-          const el = document.getElementById('t-rem');
-          if (el) el.textContent = rem + 's';
+          const el = document.getElementById('t-rem'); if (el) el.textContent = rem + 's';
           if (rem <= 0) revealRound();
         }, 250);
         render();
@@ -72,46 +64,33 @@
 
       async function revealRound() {
         if (phase !== 'ACTIVE') return;
-        clearInterval(timerId);
-        phase = 'REVEALED';
+        clearInterval(timerId); phase = 'REVEALED';
         const q = items[idx];
+        const targetT = Math.round((q.t1 + 273) * (q.targetVal / q.val1) - 273);
         let okCount = 0;
         for (const [sid, sub] of submissions.entries()) {
-          let ok = false;
-          if (q.type === 'numeric') {
-            const diff = Math.abs(Number(sub.value) - q.answer);
-            const allow = q.answer === 0 ? 0.05 : Math.abs(q.answer) * (cfg.tolerancePct / 100);
-            ok = !Number.isNaN(sub.value) && diff <= Math.max(0.01, allow);
-          } else {
-            ok = sub.choice === q.correctIndex;
-          }
+          const ok = Math.abs(Number(sub.tempC) - targetT) <= cfg.toleranceC;
           if (ok) {
             okCount++;
-            const pts = Math.round(((Math.max(0, endsAt - sub.at) / (cfg.durationSec * 1000)) * 0.4 + 0.6) * (q.points || 120));
-            await MiniappSDK.host.addPoints(sid, pts, `Bay cao câu #${idx+1}`);
+            const pts = Math.round(((Math.max(0, endsAt - sub.at) / (cfg.durationSec * 1000)) * 0.4 + 0.6) * (q.points || 130));
+            await MiniappSDK.host.addPoints(sid, pts, `Bay chuẩn chặng #${idx+1}`);
             await MiniappSDK.host.setPlayerStatus(sid, `Bay lên +${pts}m`);
           } else {
-            await MiniappSDK.host.setPlayerStatus(sid, 'Chưa chính xác');
+            await MiniappSDK.host.setPlayerStatus(sid, 'Lệch nhiệt');
           }
         }
         const topBalloons = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints).slice(0, 6);
-        MiniappSDK.net.broadcast('CHARLES_REVEAL', {
-          type: q.type, answer: q.answer, unit: q.unit, correctIndex: q.correctIndex,
-          okCount, totalSub: submissions.size, topBalloons
-        });
+        MiniappSDK.net.broadcast('CHARLES_REVEAL', { targetT, okCount, totalSub: submissions.size, topBalloons });
         render();
         if (cfg.autoAdvance) autoId = setTimeout(() => { idx++; startRound(); }, 4000);
       }
 
       async function finishGame() {
-        clearInterval(timerId); clearTimeout(autoId);
-        phase = 'FINISHED';
+        clearInterval(timerId); clearTimeout(autoId); phase = 'FINISHED';
         const sorted = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints);
-        if (sorted[0] && sorted[0].sessionPoints > 0) {
-          await MiniappSDK.host.grantAchievement(sorted[0].studentId, 'Phi công Nhiệt động', '🎈');
-        }
+        if (sorted[0] && sorted[0].sessionPoints > 0) await MiniappSDK.host.grantAchievement(sorted[0].studentId, 'Phi công Nhiệt động', '🎈');
         const rowsHtml = sorted.slice(0, 10).map((p, i) => `<tr><td>#${i+1}</td><td>${p.fullName}</td><td><strong>${p.sessionPoints} m</strong></td></tr>`).join('');
-        await MiniappSDK.host.writeHistoryLog('Tổng kết Đua Khinh Khí Cầu (Charles)', {
+        await MiniappSDK.host.writeHistoryLog('Tổng kết Khinh Khí Cầu Nhiệt Động', {
           html: `<div><h4>Độ cao Khinh khí cầu</h4><table style="width:100%;border-collapse:collapse;"><thead><tr><th align="left">Hạng</th><th align="left">Học sinh</th><th align="left">Độ cao</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`
         });
         MiniappSDK.net.broadcast('CHARLES_FINISH', { leaderboard: sorted.slice(0, 10) });
@@ -121,18 +100,15 @@
 
       MiniappSDK.net.on('CHARLES_SUBMIT', async (data, sid) => {
         if (phase !== 'ACTIVE' || !sid || submissions.has(sid)) return;
-        submissions.set(sid, { ...data, at: Date.now() });
-        await MiniappSDK.host.setPlayerStatus(sid, 'Đã đốt lửa');
+        submissions.set(sid, { tempC: data.tempC, at: Date.now() });
+        await MiniappSDK.host.setPlayerStatus(sid, 'Đã giữ van');
         MiniappSDK.net.sendToStage('CHARLES_PROGRESS', { count: submissions.size });
-        const el = document.getElementById('t-sub');
-        if (el) el.textContent = submissions.size;
+        const el = document.getElementById('t-sub'); if (el) el.textContent = submissions.size;
       });
 
       MiniappSDK.onParticipants((d) => {
-        participants = d.participants || [];
-        onlineCount = d.onlineCount || 0;
-        const el = document.getElementById('t-on');
-        if (el) el.textContent = onlineCount;
+        participants = d.participants || []; onlineCount = d.onlineCount || 0;
+        const el = document.getElementById('t-on'); if (el) el.textContent = onlineCount;
       });
 
       function render() {
@@ -140,7 +116,7 @@
         if (phase === 'READY') {
           root.innerHTML = `<div class="lq-card" style="text-align:center; padding:28px;">
             <h2 style="margin:0 0 8px;">Khinh Khí Cầu Nhiệt Động (Charles & Đẳng Tích)</h2>
-            <p class="lq-muted">Số chặng bay: <strong>${items.length}</strong> · Thời gian/chặng: <strong>${cfg.durationSec}s</strong> · Sĩ số: <strong id="t-on">${onlineCount}</strong></p>
+            <p class="lq-muted">Số chặng: <strong>${items.length}</strong> · Thời gian/chặng: <strong>${cfg.durationSec}s</strong> · Sĩ số: <strong id="t-on">${onlineCount}</strong></p>
             <button class="lq-btn lq-btn-primary" style="margin-top:12px; padding:12px 24px;" onclick="startGame()">Cất cánh ngay</button>
           </div>`;
           return;
@@ -153,15 +129,15 @@
           return;
         }
         const q = items[idx];
-        const ansStr = q.type === 'numeric' ? `${q.answer} ${q.unit || ''}` : `${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}`;
+        const targetT = Math.round((q.t1 + 273) * (q.targetVal / q.val1) - 273);
         root.innerHTML = `<div class="lq-card">
           <div class="row" style="justify-content:space-between;">
             <strong>Chặng ${idx+1}/${items.length}</strong>
-            <div class="row"><span>Đã gửi: <strong id="t-sub">${submissions.size}</strong>/<span id="t-on">${onlineCount}</span></span>
+            <div class="row"><span>Đã giữ van: <strong id="t-sub">${submissions.size}</strong>/<span id="t-on">${onlineCount}</span></span>
             <span>Còn: <strong id="t-rem" style="color:var(--primary);">${Math.max(0, Math.ceil((endsAt - Date.now())/1000))}s</strong></span></div>
           </div>
           <h3 style="margin:12px 0;">${q.prompt}</h3>
-          <div class="ans-box">🔥 Đáp án chuẩn: ${ansStr}</div>
+          <div class="ans-box">🔥 Nhiệt độ chuẩn: ${targetT}°C (${targetT + 273} K) · Dung sai ±${cfg.toleranceC}°C</div>
           <div class="row" style="margin-top:14px;">
             ${phase === 'ACTIVE' ? `<button class="lq-btn lq-btn-primary" onclick="revealRound()">Chốt & Bay lên</button>` : `<button class="lq-btn lq-btn-primary" onclick="idx++; startRound()">Chặng tiếp →</button>`}
             <button class="lq-btn lq-btn-danger" onclick="finishGame()">Kết thúc</button>

@@ -1,8 +1,8 @@
 {
   "id": "khi-ly-tuong-molecule-dash",
   "name": "Đấu Trường Phân Tử (Động Học Chất Khí)",
-  "version": "1.0.0",
-  "description": "Phản xạ nhanh Đúng/Sai và Dự đoán tỉ lệ biến thiên về mô hình động học phân tử, động năng trung bình và áp suất chất khí.",
+  "version": "1.1.0",
+  "description": "Điều khiển trực tiếp nhiệt độ T và mật độ phân tử μ trong hộp mô phỏng 2D để đạt động năng, tốc độ v_rms và áp suất mục tiêu.",
   "cover": "cover.svg",
   "hasStage": true,
   "entrypoints": {

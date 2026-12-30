@@ -9,12 +9,9 @@
     <style>
       body { padding: 16px; max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
       .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-      .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
-      .b-piston { background: #dbeafe; color: #1d4ed8; }
-      .b-mcq { background: #dcfce7; color: #15803d; }
       .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+      .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: #dbeafe; color: #1d4ed8; }
     </style>
   </head>
   <body>
@@ -22,134 +19,77 @@
       <div class="row" style="justify-content:space-between;">
         <div>
           <h2 style="margin:0;">Cấu hình Phòng Thí Nghiệm Đẳng Nhiệt (Boyle)</h2>
-          <p class="lq-muted" style="margin:4px 0 0;">Quản lý thử thách kéo xi-lanh ảo và câu hỏi trắc nghiệm Định luật Boyle.</p>
+          <p class="lq-muted" style="margin:4px 0 0;">100% nhiệm vụ thực hành tương tác: kéo pít-tông nén/giãn khí và đặt quả cân cân bằng áp suất.</p>
         </div>
-        <button class="lq-btn lq-btn-secondary" onclick="resetDefaults()">Khôi phục bộ mẫu</button>
+        <button class="lq-btn lq-btn-secondary" onclick="resetDefaults()">Khôi phục bộ thí nghiệm mẫu</button>
       </div>
       <div class="grid-2" style="margin-top:12px;">
-        <label>
-          <span class="lq-muted">Thời gian mỗi lượt (giây)</span>
-          <input id="cfg-dur" class="lq-input" type="number" min="10" max="120" value="25" />
-        </label>
-        <label>
-          <span class="lq-muted">Dung sai kéo xi-lanh (%)</span>
-          <input id="cfg-tol" class="lq-input" type="number" min="1" max="15" value="4" />
-        </label>
+        <label><span class="lq-muted">Thời gian mỗi thí nghiệm (giây)</span><input id="cfg-dur" class="lq-input" type="number" min="10" max="120" value="25" /></label>
+        <label><span class="lq-muted">Dung sai đạt chuẩn (%)</span><input id="cfg-tol" class="lq-input" type="number" min="1" max="15" value="4" /></label>
       </div>
       <div class="row" style="margin-top:10px; justify-content:space-between;">
-        <label class="row" style="gap:6px; cursor:pointer;">
-          <input id="cfg-auto" type="checkbox" checked />
-          <span>Tự động chuyển câu sau khi hiện đáp án (4 giây)</span>
-        </label>
+        <label class="row" style="gap:6px; cursor:pointer;"><input id="cfg-auto" type="checkbox" checked /><span>Tự động chuyển thí nghiệm sau 4 giây</span></label>
         <button class="lq-btn lq-btn-primary" onclick="saveConfig()">Lưu cấu hình</button>
       </div>
     </div>
 
     <div class="lq-card">
-      <h3 style="margin:0 0 10px;">Thêm thử thách mới</h3>
+      <h3 style="margin:0 0 10px;">Thêm thí nghiệm xi-lanh mới</h3>
       <div class="grid-2">
-        <label>
-          <span class="lq-muted">Loại thử thách</span>
-          <select id="f-type" class="lq-input" onchange="toggleFormType()">
-            <option value="piston">Kéo xi-lanh đạt áp suất mục tiêu</option>
-            <option value="mcq">Trắc nghiệm 4 lựa chọn</option>
+        <label><span class="lq-muted">Chế độ tương tác</span>
+          <select id="f-mode" class="lq-input">
+            <option value="piston">Kéo xi-lanh đạt áp suất p₂</option>
+            <option value="weights">Đặt quả cân đạt thể tích V₂</option>
           </select>
         </label>
-        <label>
-          <span class="lq-muted">Điểm tối đa</span>
-          <input id="f-pts" class="lq-input" type="number" min="50" max="500" step="10" value="100" />
-        </label>
+        <label><span class="lq-muted">Điểm tối đa</span><input id="f-pts" class="lq-input" type="number" value="120" /></label>
       </div>
-      <label style="display:block; margin-top:8px;">
-        <span class="lq-muted">Đề bài / Tình huống</span>
-        <input id="f-prompt" class="lq-input" placeholder="VD: Khí ở p1 = 100 kPa, V1 = 4 L. Hãy chỉnh thể tích để p2 = 200 kPa!" />
-      </label>
-
-      <div id="box-piston" class="grid-2" style="margin-top:8px;">
-        <label><span class="lq-muted">Áp suất ban đầu p1 (kPa)</span><input id="f-p1" class="lq-input" type="number" value="100" /></label>
-        <label><span class="lq-muted">Thể tích ban đầu V1 (Lít)</span><input id="f-v1" class="lq-input" type="number" step="0.5" value="4" /></label>
-        <label><span class="lq-muted">Áp suất mục tiêu p2 (kPa)</span><input id="f-p2" class="lq-input" type="number" value="200" /></label>
-        <label><span class="lq-muted">Thể tích tối đa xi-lanh Vmax (Lít)</span><input id="f-vmax" class="lq-input" type="number" value="10" /></label>
+      <label style="display:block; margin-top:8px;"><span class="lq-muted">Mô tả nhiệm vụ</span><input id="f-prompt" class="lq-input" placeholder="VD: Nén đẳng nhiệt từ p1=100 kPa, V1=4 L đến khi p2=200 kPa" /></label>
+      <div class="grid-2" style="margin-top:8px;">
+        <label><span class="lq-muted">Áp suất ban đầu p₁ (kPa)</span><input id="f-p1" class="lq-input" type="number" value="100" /></label>
+        <label><span class="lq-muted">Thể tích ban đầu V₁ (Lít)</span><input id="f-v1" class="lq-input" type="number" step="0.5" value="4" /></label>
+        <label><span class="lq-muted">Giá trị mục tiêu (p₂ kPa hoặc V₂ Lít)</span><input id="f-target" class="lq-input" type="number" step="0.1" value="200" /></label>
+        <label><span class="lq-muted">Thể tích tối đa Vmax (Lít)</span><input id="f-vmax" class="lq-input" type="number" value="8" /></label>
       </div>
-
-      <div id="box-mcq" style="display:none; margin-top:8px;">
-        <div class="grid-2">
-          <input id="f-o0" class="lq-input" placeholder="Đáp án A" />
-          <input id="f-o1" class="lq-input" placeholder="Đáp án B" />
-          <input id="f-o2" class="lq-input" placeholder="Đáp án C" />
-          <input id="f-o3" class="lq-input" placeholder="Đáp án D" />
-        </div>
-        <label style="display:block; margin-top:8px;">
-          <span class="lq-muted">Đáp án đúng</span>
-          <select id="f-ans" class="lq-input">
-            <option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option>
-          </select>
-        </label>
-      </div>
-      <div style="margin-top:10px; text-align:right;">
-        <button class="lq-btn lq-btn-primary" onclick="addChallenge()">+ Thêm vào ngân hàng</button>
-      </div>
+      <div style="margin-top:10px; text-align:right;"><button class="lq-btn lq-btn-primary" onclick="addLab()">+ Thêm thí nghiệm</button></div>
     </div>
 
     <div class="lq-card">
-      <h3 style="margin:0 0 10px;">Danh sách thử thách (<span id="q-count">0</span>)</h3>
+      <h3 style="margin:0 0 10px;">Danh sách thí nghiệm (<span id="q-count">0</span>)</h3>
       <div id="q-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
 
     <script>
       const GAME_ID = 'khi-ly-tuong-boyle-lab';
-      const DEFAULT_ITEMS = [
-        { id: 'b1', type: 'piston', prompt: 'Nhiệt độ không đổi: khí có p₁ = 100 kPa, V₁ = 4.0 L. Hãy kéo pít-tông để áp suất đạt p₂ = 200 kPa.', p1: 100, v1: 4, targetP: 200, vMax: 8, points: 120 },
-        { id: 'b2', type: 'piston', prompt: 'Giãn đẳng nhiệt lượng khí từ p₁ = 150 kPa, V₁ = 2.0 L sao cho áp suất giảm còn p₂ = 50 kPa.', p1: 150, v1: 2, targetP: 50, vMax: 8, points: 120 },
-        { id: 'b3', type: 'mcq', prompt: 'Trong quá trình đẳng nhiệt của một lượng khí xác định, đồ thị biểu diễn sự phụ thuộc của áp suất p theo thể tích V là đường gì?', options: ['Đường thẳng qua gốc tọa độ', 'Đường hypebol', 'Đường thẳng song song trục V', 'Đường parabol'], correctIndex: 1, points: 100 },
-        { id: 'b4', type: 'piston', prompt: 'Nén nhanh nhẹ nhàng (giữ T = const) lượng khí p₁ = 120 kPa, V₁ = 5.0 L đến áp suất p₂ = 300 kPa.', p1: 120, v1: 5, targetP: 300, vMax: 8, points: 140 },
-        { id: 'b5', type: 'mcq', prompt: 'Một bọt khí nổi từ đáy hồ sâu lên mặt nước (coi nhiệt độ không đổi). Thể tích bọt khí sẽ thay đổi thế nào?', options: ['Tăng lên do áp suất giảm', 'Giảm đi do áp suất tăng', 'Không đổi', 'Giảm rồi mới tăng'], correctIndex: 0, points: 100 },
-        { id: 'b6', type: 'mcq', prompt: 'Nén đẳng nhiệt một khối khí từ thể tích 12 lít xuống còn 4 lít. Áp suất của khối khí sẽ:', options: ['Giảm 3 lần', 'Tăng 3 lần', 'Tăng 4 lần', 'Giảm 4 lần'], correctIndex: 1, points: 100 }
+      const DEFAULTS = [
+        { id: 'bl1', mode: 'piston', prompt: 'Nén đẳng nhiệt xi-lanh (p₁ = 100 kPa, V₁ = 4.0 L) để áp suất đạt p₂ = 200 kPa.', p1: 100, v1: 4, targetVal: 200, vMax: 8, points: 120 },
+        { id: 'bl2', mode: 'weights', prompt: 'Đặt thêm quả cân lên pít-tông (p₀ = 100 kPa, V₀ = 6.0 L, mỗi quả cân +50 kPa) để thể tích giảm còn V₂ = 3.0 L.', p1: 100, v1: 6, targetVal: 3, vMax: 8, points: 130 },
+        { id: 'bl3', mode: 'piston', prompt: 'Giãn đẳng nhiệt như bọt khí nổi lên mặt nước: từ p₁ = 150 kPa, V₁ = 2.0 L giảm áp suất còn p₂ = 50 kPa.', p1: 150, v1: 2, targetVal: 50, vMax: 8, points: 120 },
+        { id: 'bl4', mode: 'weights', prompt: 'Chất tải lên pít-tông (p₀ = 100 kPa, V₀ = 5.0 L, mỗi quả cân +50 kPa) để nén khí xuống V₂ = 2.0 L.', p1: 100, v1: 5, targetVal: 2, vMax: 8, points: 140 },
+        { id: 'bl5', mode: 'piston', prompt: 'Thử thách bơm xe: nén đẳng nhiệt từ p₁ = 120 kPa, V₁ = 5.0 L đến áp suất p₂ = 300 kPa.', p1: 120, v1: 5, targetVal: 300, vMax: 8, points: 150 }
       ];
-
       let items = [];
 
-      function toggleFormType() {
-        const t = document.getElementById('f-type').value;
-        document.getElementById('box-piston').style.display = t === 'piston' ? 'grid' : 'none';
-        document.getElementById('box-mcq').style.display = t === 'mcq' ? 'block' : 'none';
-      }
-
-      async function ensureSchema() {
-        await MiniappSDK.sql.exec(`CREATE TABLE IF NOT EXISTS boyle_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)`);
-      }
-
       async function loadAll() {
-        await ensureSchema();
+        await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS boyle_labs_v2 (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
         const cfg = await MiniappSDK.storage.get('config');
         if (cfg) {
           document.getElementById('cfg-dur').value = cfg.durationSec || 25;
           document.getElementById('cfg-tol').value = cfg.tolerancePct || 4;
           document.getElementById('cfg-auto').checked = cfg.autoAdvance !== false;
         }
-        const rows = await MiniappSDK.sql.query('SELECT * FROM boyle_items ORDER BY order_index ASC');
-        if (!rows.length) {
-          await seedDefaults();
-        } else {
-          items = rows.map(r => JSON.parse(r.payload_json));
-          renderList();
-        }
+        const rows = await MiniappSDK.sql.query('SELECT * FROM boyle_labs_v2 ORDER BY order_index ASC');
+        if (!rows.length) await seedDefaults();
+        else { items = rows.map(r => JSON.parse(r.payload_json)); renderList(); }
       }
-
       async function seedDefaults() {
-        await MiniappSDK.sql.exec('DELETE FROM boyle_items');
-        for (let i = 0; i < DEFAULT_ITEMS.length; i++) {
-          await MiniappSDK.sql.exec('INSERT INTO boyle_items (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULT_ITEMS[i].id, i, JSON.stringify(DEFAULT_ITEMS[i])]);
+        await MiniappSDK.sql.exec('DELETE FROM boyle_labs_v2');
+        for (let i = 0; i < DEFAULTS.length; i++) {
+          await MiniappSDK.sql.exec('INSERT INTO boyle_labs_v2 (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULTS[i].id, i, JSON.stringify(DEFAULTS[i])]);
         }
-        items = [...DEFAULT_ITEMS];
-        renderList();
+        items = [...DEFAULTS]; renderList();
       }
-
-      async function resetDefaults() {
-        await seedDefaults();
-        alert('Đã khôi phục bộ thử thách mẫu Định luật Boyle!');
-      }
-
+      async function resetDefaults() { await seedDefaults(); alert('Đã khôi phục bộ thí nghiệm Boyle!'); }
       async function saveConfig() {
         await MiniappSDK.storage.set('config', {
           durationSec: Math.max(10, Number(document.getElementById('cfg-dur').value) || 25),
@@ -158,53 +98,41 @@
         });
         alert('Đã lưu cấu hình!');
       }
-
-      async function addChallenge() {
-        const type = document.getElementById('f-type').value;
+      async function addLab() {
         const prompt = document.getElementById('f-prompt').value.trim();
-        const points = Number(document.getElementById('f-pts').value) || 100;
-        if (!prompt) return alert('Vui lòng nhập đề bài!');
-        const id = 'b_' + Date.now();
-        let item = { id, type, prompt, points };
-        if (type === 'piston') {
-          item.p1 = Number(document.getElementById('f-p1').value) || 100;
-          item.v1 = Number(document.getElementById('f-v1').value) || 4;
-          item.targetP = Number(document.getElementById('f-p2').value) || 200;
-          item.vMax = Number(document.getElementById('f-vmax').value) || 8;
-        } else {
-          item.options = [0,1,2,3].map(i => document.getElementById('f-o' + i).value.trim() || ('Đáp án ' + String.fromCharCode(65 + i)));
-          item.correctIndex = Number(document.getElementById('f-ans').value) || 0;
-        }
-        await MiniappSDK.sql.exec('INSERT INTO boyle_items (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
-        items.push(item);
-        document.getElementById('f-prompt').value = '';
-        renderList();
+        if (!prompt) return alert('Nhập mô tả nhiệm vụ!');
+        const id = 'bl_' + Date.now();
+        const item = {
+          id,
+          mode: document.getElementById('f-mode').value,
+          prompt,
+          p1: Number(document.getElementById('f-p1').value) || 100,
+          v1: Number(document.getElementById('f-v1').value) || 4,
+          targetVal: Number(document.getElementById('f-target').value) || 200,
+          vMax: Number(document.getElementById('f-vmax').value) || 8,
+          points: Number(document.getElementById('f-pts').value) || 120
+        };
+        await MiniappSDK.sql.exec('INSERT INTO boyle_labs_v2 (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
+        items.push(item); document.getElementById('f-prompt').value = ''; renderList();
       }
-
-      async function removeItem(id) {
-        await MiniappSDK.sql.exec('DELETE FROM boyle_items WHERE id = ?', [id]);
-        items = items.filter(x => x.id !== id);
-        renderList();
+      async function delLab(id) {
+        await MiniappSDK.sql.exec('DELETE FROM boyle_labs_v2 WHERE id = ?', [id]);
+        items = items.filter(x => x.id !== id); renderList();
       }
-
       function renderList() {
         document.getElementById('q-count').textContent = items.length;
-        document.getElementById('q-list').innerHTML = items.map((it, idx) => `
+        document.getElementById('q-list').innerHTML = items.map((it, i) => `
           <div class="q-item">
             <div>
-              <span class="badge ${it.type === 'piston' ? 'b-piston' : 'b-mcq'}">${it.type === 'piston' ? 'Kéo Xi-lanh' : 'Trắc nghiệm'}</span>
-              <strong style="margin-left:6px;">#${idx + 1}:</strong> ${it.prompt}
+              <span class="badge">${it.mode === 'piston' ? 'Kéo Xi-lanh' : 'Đặt Quả Cân'}</span>
+              <strong style="margin-left:6px;">#${i+1}:</strong> ${it.prompt}
               <div class="lq-muted" style="font-size:0.85rem; margin-top:4px;">
-                ${it.type === 'piston'
-                  ? `p₁=${it.p1} kPa, V₁=${it.v1} L → Mục tiêu p₂=${it.targetP} kPa (V₂ chuẩn = ${((it.p1 * it.v1) / it.targetP).toFixed(2)} L)`
-                  : `Đáp án đúng: ${String.fromCharCode(65 + it.correctIndex)}. ${it.options[it.correctIndex]}`}
+                p₁=${it.p1} kPa, V₁=${it.v1} L → Mục tiêu: ${it.mode === 'piston' ? `p₂=${it.targetVal} kPa` : `V₂=${it.targetVal} L`}
               </div>
             </div>
-            <button class="lq-btn lq-btn-danger" style="padding:4px 10px;" onclick="removeItem('${it.id}')">Xóa</button>
-          </div>
-        `).join('');
+            <button class="lq-btn lq-btn-danger" style="padding:4px 10px;" onclick="delLab('${it.id}')">Xóa</button>
+          </div>`).join('');
       }
-
       MiniappSDK.onInit(() => loadAll());
       MiniappSDK.ready(GAME_ID, 'settings');
     </script>

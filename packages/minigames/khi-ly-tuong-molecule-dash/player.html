@@ -9,60 +9,103 @@
     <script src="/miniapp-sdk.js"></script>
     <style>
       body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
-      .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      .dash-btn { min-height: 82px; border: 3px solid transparent; border-radius: 14px; color: #fff; font-weight: 800; font-size: 1.15rem; padding: 12px; cursor: pointer; }
-      .tf-0 { background: #16a34a; } .tf-1 { background: #dc2626; }
-      .r-0 { background: var(--opt-a); } .r-1 { background: var(--opt-b); } .r-2 { background: var(--opt-c); color: #111827; } .r-3 { background: var(--opt-d); }
-      .sel { border-color: #111827; box-shadow: 0 0 0 4px rgba(168,85,247,.35); }
+      .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+      .stat-card { background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 6px; }
+      .btn-row { display: flex; gap: 6px; }
+      .sel-chip { flex: 1; padding: 8px 4px; border-radius: 8px; border: 2px solid var(--border-color); background: #fff; font-weight: 800; cursor: pointer; }
+      .sel-chip.active { border-color: #7e22ce; background: #f3e8ff; color: #6b21a8; }
     </style>
   </head>
   <body>
-    <div id="app" class="lq-card" style="text-align:center;">Đang chờ đấu trường mở màn...</div>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở hộp phân tử...</div>
     <script>
       const GAME_ID = 'khi-ly-tuong-molecule-dash';
-      let round = null, phase = 'WAITING', choice = null, correctIndex = null, timerId = null;
+      let round = null, phase = 'WAITING', valT = 1, valMu = 1, submitted = false, revealData = null, timerId = null;
+      let animId = null, particles = [];
+
+      function startBoxAnim() {
+        if (animId) cancelAnimationFrame(animId);
+        const count = valMu * 8;
+        const spd = Math.sqrt(valT) * 1.6;
+        particles = Array.from({ length: count }, (_, i) => {
+          const a = Math.random() * Math.PI * 2;
+          return { x: 15 + Math.random() * 230, y: 15 + Math.random() * 80, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, c: ['#38bdf8','#f472b6','#facc15','#4ade80'][i % 4] };
+        });
+        const step = () => {
+          const cv = document.getElementById('p-canvas');
+          if (!cv) return;
+          const ctx = cv.getContext('2d');
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          for (const p of particles) {
+            p.x += p.vx; p.y += p.vy;
+            if (p.x < 6 || p.x > cv.width - 6) p.vx *= -1;
+            if (p.y < 6 || p.y > cv.height - 6) p.vy *= -1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2); ctx.fillStyle = p.c; ctx.fill();
+          }
+          animId = requestAnimationFrame(step);
+        };
+        animId = requestAnimationFrame(step);
+      }
 
       MiniappSDK.net.on('MOL_START', (d) => {
-        round = d; phase = 'ACTIVE'; choice = null; correctIndex = null;
+        round = d; phase = 'ACTIVE'; valT = 1; valMu = 1; submitted = false; revealData = null;
         clearInterval(timerId);
         timerId = setInterval(() => {
           const el = document.getElementById('p-rem');
           if (el && round) el.textContent = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000)) + 's';
         }, 250);
         render();
+        startBoxAnim();
       });
 
       MiniappSDK.net.on('MOL_REVEAL', (d) => {
-        clearInterval(timerId); phase = 'REVEALED'; correctIndex = d.correctIndex;
-        MiniappSDK.sound.play(choice === correctIndex ? 'correct' : 'wrong');
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        const ok = submitted && valT === d.targetT && valMu === d.targetMu;
+        MiniappSDK.sound.play(ok ? 'correct' : 'wrong');
         render();
+        startBoxAnim();
       });
 
-      MiniappSDK.net.on('MOL_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
+      MiniappSDK.net.on('MOL_FINISH', () => { clearInterval(timerId); cancelAnimationFrame(animId); phase = 'FINISHED'; render(); });
 
-      function pick(i) {
-        if (choice !== null || phase !== 'ACTIVE') return;
-        choice = i; MiniappSDK.sound.play('select');
-        MiniappSDK.net.sendToTeacher('MOL_SUBMIT', { choice: i });
+      function setT(t) { if (!submitted && phase === 'ACTIVE') { valT = t; MiniappSDK.sound.play('click'); render(); startBoxAnim(); } }
+      function setMu(m) { if (!submitted && phase === 'ACTIVE') { valMu = m; MiniappSDK.sound.play('click'); render(); startBoxAnim(); } }
+
+      function submitState() {
+        if (submitted || phase !== 'ACTIVE') return;
+        submitted = true; MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('MOL_SUBMIT', { t: valT, mu: valMu });
         render();
+        startBoxAnim();
       }
 
       function render() {
         const root = document.getElementById('app');
-        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">⚛️ Đang chờ giáo viên mở đấu trường...</div>'; return; }
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">⚛️ Đang chờ giáo viên mở hộp phân tử...</div>'; return; }
         if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Kết thúc!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chính.</p></div>'; return; }
         const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
-        root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:12px;">
+        root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; font-weight:700;">
-            <span>Lượt ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
+            <span>Nhiệm vụ ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
           </div>
           <div style="font-weight:700;">${round.prompt}</div>
-          <div class="dash-grid">
-            ${round.options.map((o, i) => `
-              <button class="dash-btn ${round.type === 'tf' ? 'tf-' + i : 'r-' + i} ${choice === i ? 'sel' : ''}" ${choice !== null || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="pick(${i})">
-                ${o} ${phase === 'REVEALED' && correctIndex === i ? ' ✓' : ''}
-              </button>`).join('')}
+          <canvas id="p-canvas" width="260" height="105" style="width:100%; background:#0f172a; border-radius:10px; border:2px solid #9333ea;"></canvas>
+          <div class="stat-grid">
+            <div class="stat-card"><div style="font-size:0.75rem;">Ēđ</div><strong>×${valT}</strong></div>
+            <div class="stat-card"><div style="font-size:0.75rem;">v_rms</div><strong>×${Math.sqrt(valT).toFixed(2)}</strong></div>
+            <div class="stat-card"><div style="font-size:0.75rem;">Áp suất p</div><strong style="color:#7e22ce;">×${valT * valMu}</strong></div>
           </div>
+          <div>
+            <div style="font-size:0.85rem; font-weight:700; margin-bottom:4px;">Nhiệt độ tuyệt đối (T)</div>
+            <div class="btn-row">${[1,2,3,4].map(n => `<button class="sel-chip ${valT===n?'active':''}" ${submitted||phase!=='ACTIVE'?'disabled':''} onclick="setT(${n})">×${n}</button>`).join('')}</div>
+          </div>
+          <div>
+            <div style="font-size:0.85rem; font-weight:700; margin-bottom:4px;">Mật độ phân tử (μ)</div>
+            <div class="btn-row">${[1,2,3,4].map(n => `<button class="sel-chip ${valMu===n?'active':''}" ${submitted||phase!=='ACTIVE'?'disabled':''} onclick="setMu(${n})">×${n}</button>`).join('')}</div>
+          </div>
+          ${phase === 'ACTIVE'
+            ? `<button class="lq-btn lq-btn-primary" ${submitted?'disabled':''} onclick="submitState()">${submitted ? 'Đã khóa trạng thái ✓' : 'Khóa trạng thái hộp khí'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4; text-align:center;">Chuẩn: <strong>T = ×${revealData.targetT}, μ = ×${revealData.targetMu}</strong></div>`}
         </div>`;
       }
 

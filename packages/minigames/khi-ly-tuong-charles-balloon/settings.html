@@ -10,7 +10,7 @@
       body { padding: 16px; max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
       .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
       .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; }
+      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
     </style>
   </head>
   <body>
@@ -18,146 +18,116 @@
       <div class="row" style="justify-content:space-between;">
         <div>
           <h2 style="margin:0;">Cấu hình Khinh Khí Cầu Nhiệt Động</h2>
-          <p class="lq-muted" style="margin:4px 0 0;">Ngân hàng câu hỏi Định luật Charles (V/T = const) và Quá trình Đẳng tích (p/T = const).</p>
+          <p class="lq-muted" style="margin:4px 0 0;">Học sinh trực tiếp điều khiển mỏ đốt / van làm nguội (°C) để chỉnh thể tích V hoặc áp suất p đúng mục tiêu.</p>
         </div>
         <button class="lq-btn lq-btn-secondary" onclick="resetDefaults()">Khôi phục bộ mẫu</button>
       </div>
       <div class="grid-2" style="margin-top:12px;">
-        <label><span class="lq-muted">Thời gian mỗi lượt (giây)</span><input id="cfg-dur" class="lq-input" type="number" min="10" max="120" value="25" /></label>
-        <label><span class="lq-muted">Sai số đáp án số (%)</span><input id="cfg-tol" class="lq-input" type="number" min="0" max="10" value="2" /></label>
+        <label><span class="lq-muted">Thời gian mỗi chặng (giây)</span><input id="cfg-dur" class="lq-input" type="number" min="10" max="120" value="25" /></label>
+        <label><span class="lq-muted">Dung sai nhiệt độ cho phép (°C)</span><input id="cfg-tol" class="lq-input" type="number" min="2" max="40" value="12" /></label>
       </div>
       <div class="row" style="margin-top:10px; justify-content:space-between;">
-        <label class="row" style="gap:6px; cursor:pointer;"><input id="cfg-auto" type="checkbox" checked /><span>Tự động qua lượt sau 4 giây</span></label>
+        <label class="row" style="gap:6px; cursor:pointer;"><input id="cfg-auto" type="checkbox" checked /><span>Tự động qua chặng sau 4 giây</span></label>
         <button class="lq-btn lq-btn-primary" onclick="saveConfig()">Lưu cấu hình</button>
       </div>
     </div>
 
     <div class="lq-card">
-      <h3 style="margin:0 0 10px;">Thêm câu hỏi mới</h3>
+      <h3 style="margin:0 0 10px;">Thêm chặng điều khiển nhiệt độ</h3>
       <div class="grid-2">
-        <label>
-          <span class="lq-muted">Hình thức trả lời</span>
-          <select id="f-type" class="lq-input" onchange="toggleForm()">
-            <option value="numeric">Nhập đáp án số</option>
-            <option value="mcq">Chọn 4 đáp án</option>
+        <label><span class="lq-muted">Quá trình</span>
+          <select id="f-mode" class="lq-input">
+            <option value="isobaric">Đẳng áp (Charles: V/T = const)</option>
+            <option value="isochoric">Đẳng tích (p/T = const)</option>
           </select>
         </label>
-        <label><span class="lq-muted">Điểm tối đa</span><input id="f-pts" class="lq-input" type="number" value="120" /></label>
+        <label><span class="lq-muted">Điểm tối đa</span><input id="f-pts" class="lq-input" type="number" value="130" /></label>
       </div>
-      <label style="display:block; margin-top:8px;"><span class="lq-muted">Nội dung câu hỏi</span><input id="f-prompt" class="lq-input" placeholder="VD: Đun nóng đẳng áp lượng khí từ 27°C lên 327°C..." /></label>
-      <div id="box-num" class="grid-2" style="margin-top:8px;">
-        <label><span class="lq-muted">Đáp án số chuẩn</span><input id="f-num" class="lq-input" type="number" step="any" placeholder="VD: 8" /></label>
-        <label><span class="lq-muted">Đơn vị hiển thị</span><input id="f-unit" class="lq-input" placeholder="VD: Lít, kPa, K..." /></label>
+      <label style="display:block; margin-top:8px;"><span class="lq-muted">Tình huống bay</span><input id="f-prompt" class="lq-input" placeholder="VD: Khí ở 27°C, V₁=40 m³. Hãy đốt nóng để V₂=60 m³!" /></label>
+      <div class="grid-2" style="margin-top:8px;">
+        <label><span class="lq-muted">Nhiệt độ đầu t₁ (°C)</span><input id="f-t1" class="lq-input" type="number" value="27" /></label>
+        <label><span class="lq-muted">Đại lượng đầu (V₁ m³ hoặc p₁ kPa)</span><input id="f-val1" class="lq-input" type="number" value="40" /></label>
+        <label><span class="lq-muted">Đại lượng mục tiêu (V₂ hoặc p₂)</span><input id="f-target" class="lq-input" type="number" value="60" /></label>
+        <label><span class="lq-muted">Đơn vị</span><input id="f-unit" class="lq-input" value="m³" /></label>
       </div>
-      <div id="box-mcq" style="display:none; margin-top:8px;">
-        <div class="grid-2">
-          <input id="f-o0" class="lq-input" placeholder="Đáp án A" /><input id="f-o1" class="lq-input" placeholder="Đáp án B" />
-          <input id="f-o2" class="lq-input" placeholder="Đáp án C" /><input id="f-o3" class="lq-input" placeholder="Đáp án D" />
-        </div>
-        <select id="f-ans" class="lq-input" style="margin-top:8px;">
-          <option value="0">Đáp án đúng: A</option><option value="1">Đáp án đúng: B</option><option value="2">Đáp án đúng: C</option><option value="3">Đáp án đúng: D</option>
-        </select>
-      </div>
-      <div style="margin-top:10px; text-align:right;"><button class="lq-btn lq-btn-primary" onclick="addQ()">+ Thêm câu hỏi</button></div>
+      <div style="margin-top:10px; text-align:right;"><button class="lq-btn lq-btn-primary" onclick="addQ()">+ Thêm chặng bay</button></div>
     </div>
 
     <div class="lq-card">
-      <h3 style="margin:0 0 10px;">Danh sách câu hỏi (<span id="q-count">0</span>)</h3>
+      <h3 style="margin:0 0 10px;">Danh sách chặng bay (<span id="q-count">0</span>)</h3>
       <div id="q-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
 
     <script>
       const GAME_ID = 'khi-ly-tuong-charles-balloon';
       const DEFAULTS = [
-        { id: 'c1', type: 'numeric', prompt: 'Một khinh khí cầu chứa khí ở nhiệt độ 27°C, thể tích 40 m³. Khi đốt nóng đẳng áp lên 327°C thì thể tích khí là bao nhiêu m³?', answer: 80, unit: 'm³', points: 120 },
-        { id: 'c2', type: 'numeric', prompt: 'Bình kín (đẳng tích) chứa khí ở 27°C có áp suất 100 kPa. Nếu tăng nhiệt độ lên 177°C thì áp suất trong bình là bao nhiêu kPa?', answer: 150, unit: 'kPa', points: 130 },
-        { id: 'c3', type: 'mcq', prompt: 'Trong hệ tọa độ (V - T), đường đẳng áp của một lượng khí xác định có dạng:', options: ['Đường thẳng kéo dài đi qua gốc tọa độ', 'Đường hypebol', 'Đường thẳng song song trục T', 'Đường tròn'], correctIndex: 0, points: 100 },
-        { id: 'c4', type: 'numeric', prompt: 'Nhiệt độ tuyệt đối 0 K tương ứng với bao nhiêu độ C (lấy T(K) = t(°C) + 273)?', answer: -273, unit: '°C', points: 100 },
-        { id: 'c5', type: 'mcq', prompt: 'Khi làm lạnh đẳng tích một lượng khí lý tưởng, áp suất giảm 2 lần. Nhiệt độ tuyệt đối T của khối khí:', options: ['Tăng 2 lần', 'Giảm 2 lần', 'Giảm 4 lần', 'Không đổi'], correctIndex: 1, points: 100 },
-        { id: 'c6', type: 'numeric', prompt: 'Ở 20°C (293 K), một lượng khí có thể tích 5 L. Để thể tích tăng gấp đôi (10 L) ở áp suất không đổi thì cần nhiệt độ bao nhiêu K?', answer: 586, unit: 'K', points: 130 }
+        { id: 'cb1', mode: 'isobaric', prompt: 'Chặng 1 (Đẳng áp): Khinh khí cầu ở 27°C (300 K) có thể tích 40 m³. Hãy điều chỉnh mỏ đốt để thể tích tăng lên 60 m³ vượt qua dãy núi!', t1: 27, val1: 40, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 130 },
+        { id: 'cb2', mode: 'isochoric', prompt: 'Chặng 2 (Đẳng tích): Bình gas kín ở 27°C (300 K) có áp suất 100 kPa. Chỉnh nhiệt độ để áp suất đạt đúng 150 kPa (tránh quá 200 kPa sẽ nổ bình!).', t1: 27, val1: 100, targetVal: 150, unit: 'kPa', tMin: -50, tMax: 450, points: 140 },
+        { id: 'cb3', mode: 'isobaric', prompt: 'Chặng 3 (Đẳng áp): Làm nguội nhẹ để hạ độ cao! Từ 127°C (400 K), V₁ = 80 m³, hãy hạ nhiệt độ để thể tích còn 60 m³.', t1: 127, val1: 80, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 130 },
+        { id: 'cb4', mode: 'isochoric', prompt: 'Chặng 4 (Đẳng tích): Đưa lốp xe về áp suất chuẩn 200 kPa! Hiện tại ở -23°C (250 K), áp suất đang là 125 kPa.', t1: -23, val1: 125, targetVal: 200, unit: 'kPa', tMin: -50, tMax: 450, points: 150 },
+        { id: 'cb5', mode: 'isobaric', prompt: 'Chặng 5 (Đẳng áp): Tăng tốc về đích! Ở 27°C, V₁ = 30 m³. Đốt nóng để thể tích tăng gấp đôi lên 60 m³!', t1: 27, val1: 30, targetVal: 60, unit: 'm³', tMin: -50, tMax: 450, points: 140 }
       ];
       let items = [];
 
-      function toggleForm() {
-        const t = document.getElementById('f-type').value;
-        document.getElementById('box-num').style.display = t === 'numeric' ? 'grid' : 'none';
-        document.getElementById('box-mcq').style.display = t === 'mcq' ? 'block' : 'none';
-      }
-
       async function loadAll() {
-        await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS charles_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+        await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS charles_v2 (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
         const cfg = await MiniappSDK.storage.get('config');
         if (cfg) {
           document.getElementById('cfg-dur').value = cfg.durationSec || 25;
-          document.getElementById('cfg-tol').value = cfg.tolerancePct ?? 2;
+          document.getElementById('cfg-tol').value = cfg.toleranceC ?? 12;
           document.getElementById('cfg-auto').checked = cfg.autoAdvance !== false;
         }
-        const rows = await MiniappSDK.sql.query('SELECT * FROM charles_items ORDER BY order_index ASC');
+        const rows = await MiniappSDK.sql.query('SELECT * FROM charles_v2 ORDER BY order_index ASC');
         if (!rows.length) await seedDefaults();
         else { items = rows.map(r => JSON.parse(r.payload_json)); renderList(); }
       }
-
       async function seedDefaults() {
-        await MiniappSDK.sql.exec('DELETE FROM charles_items');
+        await MiniappSDK.sql.exec('DELETE FROM charles_v2');
         for (let i = 0; i < DEFAULTS.length; i++) {
-          await MiniappSDK.sql.exec('INSERT INTO charles_items (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULTS[i].id, i, JSON.stringify(DEFAULTS[i])]);
+          await MiniappSDK.sql.exec('INSERT INTO charles_v2 (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULTS[i].id, i, JSON.stringify(DEFAULTS[i])]);
         }
-        items = [...DEFAULTS];
-        renderList();
+        items = [...DEFAULTS]; renderList();
       }
-
-      async function resetDefaults() { await seedDefaults(); alert('Đã khôi phục bộ câu hỏi mẫu!'); }
-
+      async function resetDefaults() { await seedDefaults(); alert('Đã khôi phục 5 chặng bay mẫu!'); }
       async function saveConfig() {
         await MiniappSDK.storage.set('config', {
           durationSec: Math.max(10, Number(document.getElementById('cfg-dur').value) || 25),
-          tolerancePct: Math.max(0, Number(document.getElementById('cfg-tol').value) || 2),
+          toleranceC: Math.max(2, Number(document.getElementById('cfg-tol').value) || 12),
           autoAdvance: document.getElementById('cfg-auto').checked
         });
         alert('Đã lưu cấu hình!');
       }
-
       async function addQ() {
-        const type = document.getElementById('f-type').value;
         const prompt = document.getElementById('f-prompt').value.trim();
-        const points = Number(document.getElementById('f-pts').value) || 120;
-        if (!prompt) return alert('Nhập nội dung câu hỏi!');
-        const id = 'c_' + Date.now();
-        const item = { id, type, prompt, points };
-        if (type === 'numeric') {
-          item.answer = Number(document.getElementById('f-num').value);
-          item.unit = document.getElementById('f-unit').value.trim();
-          if (Number.isNaN(item.answer)) return alert('Đáp án số không hợp lệ!');
-        } else {
-          item.options = [0,1,2,3].map(i => document.getElementById('f-o'+i).value.trim() || ('Đáp án ' + String.fromCharCode(65+i)));
-          item.correctIndex = Number(document.getElementById('f-ans').value) || 0;
-        }
-        await MiniappSDK.sql.exec('INSERT INTO charles_items (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
-        items.push(item);
-        document.getElementById('f-prompt').value = '';
-        renderList();
+        if (!prompt) return alert('Nhập tình huống bay!');
+        const id = 'cb_' + Date.now();
+        const item = {
+          id, mode: document.getElementById('f-mode').value, prompt,
+          t1: Number(document.getElementById('f-t1').value) || 27,
+          val1: Number(document.getElementById('f-val1').value) || 40,
+          targetVal: Number(document.getElementById('f-target').value) || 60,
+          unit: document.getElementById('f-unit').value.trim() || 'm³',
+          tMin: -50, tMax: 450, points: Number(document.getElementById('f-pts').value) || 130
+        };
+        await MiniappSDK.sql.exec('INSERT INTO charles_v2 (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
+        items.push(item); document.getElementById('f-prompt').value = ''; renderList();
       }
-
       async function delQ(id) {
-        await MiniappSDK.sql.exec('DELETE FROM charles_items WHERE id = ?', [id]);
-        items = items.filter(x => x.id !== id);
-        renderList();
+        await MiniappSDK.sql.exec('DELETE FROM charles_v2 WHERE id = ?', [id]);
+        items = items.filter(x => x.id !== id); renderList();
       }
-
       function renderList() {
         document.getElementById('q-count').textContent = items.length;
-        document.getElementById('q-list').innerHTML = items.map((q, i) => `
-          <div class="q-item">
-            <div>
-              <strong>#${i+1} (${q.type === 'numeric' ? 'Nhập số' : 'Trắc nghiệm'}):</strong> ${q.prompt}
-              <div class="lq-muted" style="font-size:0.85rem; margin-top:4px;">
-                Đáp án: ${q.type === 'numeric' ? `${q.answer} ${q.unit || ''}` : `${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}`}
-              </div>
+        document.getElementById('q-list').innerHTML = items.map((q, i) => {
+          const targetT = Math.round((q.t1 + 273) * (q.targetVal / q.val1) - 273);
+          return `<div class="q-item">
+            <div><strong>#${i+1} (${q.mode === 'isobaric' ? 'Đẳng áp' : 'Đẳng tích'}):</strong> ${q.prompt}
+              <div class="lq-muted" style="font-size:0.85rem;">Nhiệt độ chuẩn: <strong>${targetT}°C</strong> (${targetT + 273} K)</div>
             </div>
             <button class="lq-btn lq-btn-danger" style="padding:4px 10px;" onclick="delQ('${q.id}')">Xóa</button>
-          </div>`).join('');
+          </div>`;
+        }).join('');
       }
-
       MiniappSDK.onInit(() => loadAll());
       MiniappSDK.ready(GAME_ID, 'settings');
     </script>

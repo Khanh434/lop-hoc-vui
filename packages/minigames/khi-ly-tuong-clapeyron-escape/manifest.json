@@ -1,8 +1,8 @@
 {
   "id": "khi-ly-tuong-clapeyron-escape",
-  "name": "Giải Mã Clapeyron (Phương Trình Trạng Thái)",
-  "version": "1.0.0",
-  "description": "Phá khóa qua các chặng bài toán phương trình trạng thái pV/T = const và pV = nRT (tích hợp máy tính mini).",
+  "name": "Giải Mã Clapeyron (Trạm Không Gian)",
+  "version": "1.1.0",
+  "description": "Escape Room sửa chữa khoang khí qua các ải phương trình trạng thái pV/T = const và pV = nRT (tích hợp máy tính mini).",
   "cover": "cover.svg",
   "hasStage": true,
   "entrypoints": {

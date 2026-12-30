@@ -18,55 +18,41 @@
     <script>
       const GAME_ID = 'khi-ly-tuong-boyle-lab';
       const FALLBACK = [
-        { id: 'b1', type: 'piston', prompt: 'Nhiệt độ không đổi: khí có p₁ = 100 kPa, V₁ = 4.0 L. Hãy kéo pít-tông để áp suất đạt p₂ = 200 kPa.', p1: 100, v1: 4, targetP: 200, vMax: 8, points: 120 },
-        { id: 'b2', type: 'piston', prompt: 'Giãn đẳng nhiệt lượng khí từ p₁ = 150 kPa, V₁ = 2.0 L sao cho áp suất giảm còn p₂ = 50 kPa.', p1: 150, v1: 2, targetP: 50, vMax: 8, points: 120 },
-        { id: 'b3', type: 'mcq', prompt: 'Trong quá trình đẳng nhiệt của một lượng khí xác định, đồ thị p - V là đường gì?', options: ['Đường thẳng qua gốc tọa độ', 'Đường hypebol', 'Đường thẳng song song trục V', 'Đường parabol'], correctIndex: 1, points: 100 },
-        { id: 'b4', type: 'piston', prompt: 'Nén đẳng nhiệt lượng khí p₁ = 120 kPa, V₁ = 5.0 L đến áp suất p₂ = 300 kPa.', p1: 120, v1: 5, targetP: 300, vMax: 8, points: 140 },
-        { id: 'b5', type: 'mcq', prompt: 'Một bọt khí nổi từ đáy hồ sâu lên mặt nước (T = const). Thể tích bọt khí thay đổi thế nào?', options: ['Tăng lên do áp suất giảm', 'Giảm đi do áp suất tăng', 'Không đổi', 'Giảm rồi mới tăng'], correctIndex: 0, points: 100 }
+        { id: 'bl1', mode: 'piston', prompt: 'Nén đẳng nhiệt xi-lanh (p₁ = 100 kPa, V₁ = 4.0 L) để áp suất đạt p₂ = 200 kPa.', p1: 100, v1: 4, targetVal: 200, vMax: 8, points: 120 },
+        { id: 'bl2', mode: 'weights', prompt: 'Đặt thêm quả cân lên pít-tông (p₀ = 100 kPa, V₀ = 6.0 L, mỗi quả cân +50 kPa) để thể tích giảm còn V₂ = 3.0 L.', p1: 100, v1: 6, targetVal: 3, vMax: 8, points: 130 },
+        { id: 'bl3', mode: 'piston', prompt: 'Giãn đẳng nhiệt như bọt khí nổi lên mặt nước: từ p₁ = 150 kPa, V₁ = 2.0 L giảm áp suất còn p₂ = 50 kPa.', p1: 150, v1: 2, targetVal: 50, vMax: 8, points: 120 },
+        { id: 'bl4', mode: 'weights', prompt: 'Chất tải lên pít-tông (p₀ = 100 kPa, V₀ = 5.0 L, mỗi quả cân +50 kPa) để nén khí xuống V₂ = 2.0 L.', p1: 100, v1: 5, targetVal: 2, vMax: 8, points: 140 },
+        { id: 'bl5', mode: 'piston', prompt: 'Thử thách bơm xe: nén đẳng nhiệt từ p₁ = 120 kPa, V₁ = 5.0 L đến áp suất p₂ = 300 kPa.', p1: 120, v1: 5, targetVal: 300, vMax: 8, points: 150 }
       ];
 
-      let items = [];
-      let cfg = { durationSec: 25, tolerancePct: 4, autoAdvance: true };
-      let idx = -1;
-      let phase = 'READY'; // READY | ACTIVE | REVEALED | FINISHED
-      let endsAt = 0;
-      let timerId = null;
-      let autoId = null;
-      let onlineCount = 0;
-      let participants = [];
-      let submissions = new Map();
+      let items = [], cfg = { durationSec: 25, tolerancePct: 4, autoAdvance: true };
+      let idx = -1, phase = 'READY', endsAt = 0, timerId = null, autoId = null;
+      let onlineCount = 0, participants = [], submissions = new Map();
 
       async function initLoad() {
         try {
           const savedCfg = await MiniappSDK.storage.get('config');
           if (savedCfg) cfg = { ...cfg, ...savedCfg };
-          await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS boyle_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
-          const rows = await MiniappSDK.sql.query('SELECT * FROM boyle_items ORDER BY order_index ASC');
+          await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS boyle_labs_v2 (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+          const rows = await MiniappSDK.sql.query('SELECT * FROM boyle_labs_v2 ORDER BY order_index ASC');
           items = rows.length ? rows.map(r => JSON.parse(r.payload_json)) : FALLBACK;
         } catch { items = FALLBACK; }
         render();
       }
 
-      function startGame() {
-        idx = 0;
-        startRound();
-      }
+      function startGame() { idx = 0; startRound(); }
 
       function startRound() {
-        if (autoId) clearTimeout(autoId);
-        if (timerId) clearInterval(timerId);
+        clearTimeout(autoId); clearInterval(timerId);
         if (idx >= items.length) { finishGame(); return; }
         const q = items[idx];
-        phase = 'ACTIVE';
-        submissions.clear();
+        phase = 'ACTIVE'; submissions.clear();
         endsAt = Date.now() + cfg.durationSec * 1000;
         MiniappSDK.sound.play('round-start');
-        const payload = {
-          index: idx, total: items.length, type: q.type, prompt: q.prompt,
-          p1: q.p1, v1: q.v1, targetP: q.targetP, vMax: q.vMax, options: q.options,
-          tolerancePct: cfg.tolerancePct, endsAt
-        };
-        MiniappSDK.net.broadcast('BOYLE_START', payload);
+        MiniappSDK.net.broadcast('BOYLE_START', {
+          index: idx, total: items.length, mode: q.mode, prompt: q.prompt,
+          p1: q.p1, v1: q.v1, targetVal: q.targetVal, vMax: q.vMax, tolerancePct: cfg.tolerancePct, endsAt
+        });
         timerId = setInterval(() => {
           const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
           const el = document.getElementById('t-rem');
@@ -78,74 +64,58 @@
 
       async function revealRound() {
         if (phase !== 'ACTIVE') return;
-        clearInterval(timerId);
-        phase = 'REVEALED';
+        clearInterval(timerId); phase = 'REVEALED';
         const q = items[idx];
-        const targetV = q.type === 'piston' ? (q.p1 * q.v1) / q.targetP : null;
+        const targetV = q.mode === 'piston' ? (q.p1 * q.v1) / q.targetVal : q.targetVal;
+        const targetP = q.mode === 'piston' ? q.targetVal : (q.p1 * q.v1) / q.targetVal;
         let correctCount = 0;
         for (const [sid, sub] of submissions.entries()) {
           let ok = false;
-          if (q.type === 'piston') {
+          if (q.mode === 'piston') {
             const pUser = (q.p1 * q.v1) / Math.max(0.1, sub.v);
-            const errPct = Math.abs(pUser - q.targetP) / q.targetP * 100;
-            ok = errPct <= cfg.tolerancePct;
+            ok = Math.abs(pUser - targetP) / targetP * 100 <= cfg.tolerancePct;
           } else {
-            ok = sub.choice === q.correctIndex;
+            const vUser = (q.p1 * q.v1) / Math.max(1, sub.p);
+            ok = Math.abs(vUser - targetV) / targetV * 100 <= cfg.tolerancePct;
           }
           if (ok) {
             correctCount++;
-            const bonus = Math.round(((Math.max(0, endsAt - sub.at) / (cfg.durationSec * 1000)) * 0.4 + 0.6) * (q.points || 100));
-            await MiniappSDK.host.addPoints(sid, bonus, `Đúng câu #${idx + 1} Boyle`);
-            await MiniappSDK.host.setPlayerStatus(sid, `Đúng +${bonus}`);
+            const bonus = Math.round(((Math.max(0, endsAt - sub.at) / (cfg.durationSec * 1000)) * 0.4 + 0.6) * (q.points || 120));
+            await MiniappSDK.host.addPoints(sid, bonus, `Đạt chuẩn thí nghiệm #${idx + 1}`);
+            await MiniappSDK.host.setPlayerStatus(sid, `Chuẩn +${bonus}`);
           } else {
-            await MiniappSDK.host.setPlayerStatus(sid, 'Chưa chính xác');
+            await MiniappSDK.host.setPlayerStatus(sid, 'Lệch chuẩn');
           }
         }
-        MiniappSDK.net.broadcast('BOYLE_REVEAL', {
-          type: q.type,
-          correctIndex: q.correctIndex,
-          targetV,
-          targetP: q.targetP,
-          correctCount,
-          totalSub: submissions.size
-        });
+        MiniappSDK.net.broadcast('BOYLE_REVEAL', { mode: q.mode, targetV, targetP, correctCount, totalSub: submissions.size });
         render();
-        if (cfg.autoAdvance) {
-          autoId = setTimeout(() => { idx++; startRound(); }, 4000);
-        }
+        if (cfg.autoAdvance) autoId = setTimeout(() => { idx++; startRound(); }, 4000);
       }
 
       async function finishGame() {
-        clearInterval(timerId);
-        clearTimeout(autoId);
-        phase = 'FINISHED';
+        clearInterval(timerId); clearTimeout(autoId); phase = 'FINISHED';
         const sorted = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints);
-        if (sorted[0] && sorted[0].sessionPoints > 0) {
-          await MiniappSDK.host.grantAchievement(sorted[0].studentId, 'Bậc thầy Đẳng nhiệt', '🧪');
-        }
+        if (sorted[0] && sorted[0].sessionPoints > 0) await MiniappSDK.host.grantAchievement(sorted[0].studentId, 'Bậc thầy Đẳng nhiệt', '🧪');
         const topHtml = sorted.slice(0, 10).map((p, i) => `<tr><td>#${i + 1}</td><td>${p.fullName}</td><td><strong>${p.sessionPoints}</strong></td></tr>`).join('');
         await MiniappSDK.host.writeHistoryLog('Tổng kết Phòng Thí Nghiệm Boyle', {
-          html: `<div><h4>Bảng điểm Định luật Boyle</h4><table style="width:100%;border-collapse:collapse;"><thead><tr><th align="left">Hạng</th><th align="left">Học sinh</th><th align="left">Điểm</th></tr></thead><tbody>${topHtml}</tbody></table></div>`
+          html: `<div><h4>Bảng điểm Thí nghiệm Đẳng nhiệt</h4><table style="width:100%;border-collapse:collapse;"><thead><tr><th align="left">Hạng</th><th align="left">Học sinh</th><th align="left">Điểm</th></tr></thead><tbody>${topHtml}</tbody></table></div>`
         });
         MiniappSDK.net.broadcast('BOYLE_FINISH', { leaderboard: sorted.slice(0, 10) });
         MiniappSDK.sound.play('victory');
         render();
       }
 
-      MiniappSDK.net.on('BOYLE_SUBMIT', async (data, fromStudentId) => {
-        if (phase !== 'ACTIVE' || !fromStudentId) return;
-        if (!submissions.has(fromStudentId)) {
-          submissions.set(fromStudentId, { ...data, at: Date.now() });
-          await MiniappSDK.host.setPlayerStatus(fromStudentId, 'Đã nộp');
-          MiniappSDK.net.sendToStage('BOYLE_PROGRESS', { count: submissions.size });
-          const el = document.getElementById('t-sub');
-          if (el) el.textContent = submissions.size;
-        }
+      MiniappSDK.net.on('BOYLE_SUBMIT', async (data, sid) => {
+        if (phase !== 'ACTIVE' || !sid || submissions.has(sid)) return;
+        submissions.set(sid, { ...data, at: Date.now() });
+        await MiniappSDK.host.setPlayerStatus(sid, 'Đã chốt máy');
+        MiniappSDK.net.sendToStage('BOYLE_PROGRESS', { count: submissions.size });
+        const el = document.getElementById('t-sub');
+        if (el) el.textContent = submissions.size;
       });
 
       MiniappSDK.onParticipants((d) => {
-        participants = d.participants || [];
-        onlineCount = d.onlineCount || 0;
+        participants = d.participants || []; onlineCount = d.onlineCount || 0;
         const el = document.getElementById('t-on');
         if (el) el.textContent = onlineCount;
       });
@@ -153,44 +123,36 @@
       function render() {
         const root = document.getElementById('app');
         if (phase === 'READY') {
-          root.innerHTML = `
-            <div class="lq-card" style="text-align:center; padding:28px;">
-              <h2 style="margin:0 0 8px;">Phòng Thí Nghiệm Đẳng Nhiệt (Boyle)</h2>
-              <p class="lq-muted">Số thử thách: <strong>${items.length}</strong> · Thời gian/lượt: <strong>${cfg.durationSec}s</strong> · Sĩ số online: <strong id="t-on">${onlineCount}</strong></p>
-              <button class="lq-btn lq-btn-primary" style="margin-top:12px; font-size:1.05rem; padding:12px 24px;" onclick="startGame()">Bắt đầu thí nghiệm</button>
-            </div>`;
+          root.innerHTML = `<div class="lq-card" style="text-align:center; padding:28px;">
+            <h2 style="margin:0 0 8px;">Phòng Thí Nghiệm Đẳng Nhiệt (Boyle)</h2>
+            <p class="lq-muted">Số thí nghiệm: <strong>${items.length}</strong> · Thời gian/lượt: <strong>${cfg.durationSec}s</strong> · Sĩ số: <strong id="t-on">${onlineCount}</strong></p>
+            <button class="lq-btn lq-btn-primary" style="margin-top:12px; padding:12px 24px;" onclick="startGame()">Bắt đầu thí nghiệm</button>
+          </div>`;
           return;
         }
         if (phase === 'FINISHED') {
           const sorted = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints).slice(0, 5);
-          root.innerHTML = `
-            <div class="lq-card">
-              <h2>Hoàn thành thí nghiệm Boyle!</h2>
-              ${sorted.map((p, i) => `<div style="padding:6px 0; border-bottom:1px solid var(--border-color);">#${i+1} <strong>${p.fullName}</strong> — ${p.sessionPoints} điểm</div>`).join('')}
-              <button class="lq-btn lq-btn-primary" style="margin-top:12px;" onclick="startGame()">Chơi lại từ đầu</button>
-            </div>`;
+          root.innerHTML = `<div class="lq-card"><h2>Hoàn thành thí nghiệm!</h2>
+            ${sorted.map((p, i) => `<div style="padding:6px 0; border-bottom:1px solid var(--border-color);">#${i+1} <strong>${p.fullName}</strong> — ${p.sessionPoints} điểm</div>`).join('')}
+            <button class="lq-btn lq-btn-primary" style="margin-top:12px;" onclick="startGame()">Thí nghiệm lại</button></div>`;
           return;
         }
         const q = items[idx];
-        const ansText = q.type === 'piston'
-          ? `V₂ chuẩn = ${((q.p1 * q.v1) / q.targetP).toFixed(2)} L (áp suất mục tiêu ${q.targetP} kPa, sai số ±${cfg.tolerancePct}%)`
-          : `Đáp án đúng: ${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}`;
-        root.innerHTML = `
-          <div class="lq-card">
-            <div class="row" style="justify-content:space-between;">
-              <strong>Câu ${idx + 1}/${items.length} (${q.type === 'piston' ? 'Kéo xi-lanh' : 'Trắc nghiệm'})</strong>
-              <div class="row">
-                <span>Đã nộp: <strong id="t-sub">${submissions.size}</strong>/<span id="t-on">${onlineCount}</span></span>
-                <span>Còn: <strong id="t-rem" style="color:var(--primary);">${Math.max(0, Math.ceil((endsAt - Date.now())/1000))}s</strong></span>
-              </div>
-            </div>
-            <h3 style="margin:12px 0;">${q.prompt}</h3>
-            <div class="ans-box">🔑 Đáp án giáo viên: ${ansText}</div>
-            <div class="row" style="margin-top:14px;">
-              ${phase === 'ACTIVE' ? `<button class="lq-btn lq-btn-primary" onclick="revealRound()">Chốt & Hiện đáp án</button>` : `<button class="lq-btn lq-btn-primary" onclick="idx++; startRound()">Câu tiếp theo →</button>`}
-              <button class="lq-btn lq-btn-danger" onclick="finishGame()">Kết thúc sớm</button>
-            </div>
-          </div>`;
+        const targetV = q.mode === 'piston' ? (q.p1 * q.v1) / q.targetVal : q.targetVal;
+        const targetP = q.mode === 'piston' ? q.targetVal : (q.p1 * q.v1) / q.targetVal;
+        const weightsNeeded = Math.round((targetP - q.p1) / 50);
+        root.innerHTML = `<div class="lq-card">
+          <div class="row" style="justify-content:space-between;">
+            <strong>Thí nghiệm ${idx + 1}/${items.length} (${q.mode === 'piston' ? 'Kéo xi-lanh' : 'Đặt quả cân'})</strong>
+            <div class="row"><span>Đã chốt: <strong id="t-sub">${submissions.size}</strong>/<span id="t-on">${onlineCount}</span></span>
+            <span>Còn: <strong id="t-rem" style="color:var(--primary);">${Math.max(0, Math.ceil((endsAt - Date.now())/1000))}s</strong></span></div>
+          </div>
+          <h3 style="margin:12px 0;">${q.prompt}</h3>
+          <div class="ans-box">🔑 Chuẩn: V₂ = ${targetV.toFixed(2)} L · p₂ = ${targetP.toFixed(1)} kPa ${q.mode === 'weights' ? `(${weightsNeeded} quả cân +50 kPa)` : ''}</div>
+          <div class="row" style="margin-top:14px;">
+            ${phase === 'ACTIVE' ? `<button class="lq-btn lq-btn-primary" onclick="revealRound()">Chốt số liệu</button>` : `<button class="lq-btn lq-btn-primary" onclick="idx++; startRound()">Thí nghiệm tiếp →</button>`}
+            <button class="lq-btn lq-btn-danger" onclick="finishGame()">Kết thúc</button>
+          </div></div>`;
       }
 
       MiniappSDK.onInit(() => initLoad());

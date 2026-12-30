@@ -1,8 +1,8 @@
 {
   "id": "khi-ly-tuong-charles-balloon",
   "name": "Khinh Khí Cầu Nhiệt Động (Charles & Đẳng Tích)",
-  "version": "1.0.0",
-  "description": "Đua khinh khí cầu qua các bài toán Định luật Charles (V/T = const) và quá trình đẳng tích (p/T = const).",
+  "version": "1.1.0",
+  "description": "Điều khiển mỏ đốt nhiệt độ (°C ↔ K) để khinh khí cầu đạt thể tích hoặc áp suất an toàn theo Định luật Charles & Đẳng tích.",
   "cover": "cover.svg",
   "hasStage": true,
   "entrypoints": {
