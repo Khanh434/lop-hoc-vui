@@ -1,0 +1,14 @@
+{
+  "id": "khi-ly-tuong-clapeyron-escape",
+  "name": "Giải Mã Clapeyron (Phương Trình Trạng Thái)",
+  "version": "1.0.0",
+  "description": "Phá khóa qua các chặng bài toán phương trình trạng thái pV/T = const và pV = nRT (tích hợp máy tính mini).",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}

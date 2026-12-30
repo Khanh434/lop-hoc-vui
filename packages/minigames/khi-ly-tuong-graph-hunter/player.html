@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Player — Thợ Săn Đồ Thị</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
+      .opt-btn { width: 100%; min-height: 60px; border: 3px solid transparent; border-radius: 12px; color: #fff; font-weight: 700; font-size: 1rem; padding: 10px 14px; text-align: left; cursor: pointer; }
+      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
+      .opt-sel { border-color: #111827; box-shadow: 0 0 0 4px rgba(99,102,241,.35); }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên chiếu đồ thị...</div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-graph-hunter';
+      let round = null, phase = 'WAITING', choice = null, correctIndex = null, timerId = null;
+
+      MiniappSDK.net.on('GRAPH_START', (d) => {
+        round = d; phase = 'ACTIVE'; choice = null; correctIndex = null;
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('p-rem');
+          if (el && round) el.textContent = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000)) + 's';
+        }, 250);
+        render();
+      });
+
+      MiniappSDK.net.on('GRAPH_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; correctIndex = d.correctIndex;
+        MiniappSDK.sound.play(choice === correctIndex ? 'correct' : 'wrong');
+        render();
+      });
+
+      MiniappSDK.net.on('GRAPH_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
+
+      function pick(i) {
+        if (choice !== null || phase !== 'ACTIVE') return;
+        choice = i; MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('GRAPH_SUBMIT', { choice: i });
+        render();
+      }
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">📈 Đang chờ giáo viên mở đồ thị...</div>'; return; }
+        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Đã kết thúc!</h3><p class="lq-muted">Xem kết quả trên màn hình chính.</p></div>'; return; }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; font-weight:700;">
+            <span>Đồ thị ${round.index+1}/${round.total} [${round.axes}]</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
+          </div>
+          <div style="font-weight:700;">${round.prompt}</div>
+          ${round.options.map((o, i) => `
+            <button class="opt-btn opt-${i} ${choice === i ? 'opt-sel' : ''}" ${choice !== null || phase !== 'ACTIVE' ? 'disabled' : ''} onclick="pick(${i})">
+              ${String.fromCharCode(65+i)}. ${o} ${phase === 'REVEALED' && correctIndex === i ? ' ✓' : ''}
+            </button>`).join('')}
+        </div>`;
+      }
+
+      MiniappSDK.onInit(() => render());
+      MiniappSDK.ready(GAME_ID, 'player');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "id": "khi-ly-tuong-boyle-lab",
+  "name": "Phòng Thí Nghiệm Đẳng Nhiệt (Boyle)",
+  "version": "1.0.0",
+  "description": "Thí nghiệm nén xi-lanh ảo và trắc nghiệm Định luật Boyle (p1.V1 = p2.V2).",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}

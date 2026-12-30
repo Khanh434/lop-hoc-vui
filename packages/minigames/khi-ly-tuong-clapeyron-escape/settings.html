@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cài đặt — Giải Mã Clapeyron</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { padding: 16px; max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="lq-card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">Cấu hình Giải Mã Clapeyron</h2>
+          <p class="lq-muted" style="margin:4px 0 0;">Chặng bài toán phương trình trạng thái p₁V₁/T₁ = p₂V₂/T₂ và pV = nRT.</p>
+        </div>
+        <button class="lq-btn lq-btn-secondary" onclick="resetDefaults()">Khôi phục bộ mẫu</button>
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <label><span class="lq-muted">Thời gian mỗi ải (giây)</span><input id="cfg-dur" class="lq-input" type="number" min="15" max="180" value="40" /></label>
+        <label><span class="lq-muted">Sai số cho phép (%)</span><input id="cfg-tol" class="lq-input" type="number" min="0" max="10" value="2" /></label>
+      </div>
+      <div class="row" style="margin-top:10px; justify-content:space-between;">
+        <label class="row" style="gap:6px; cursor:pointer;"><input id="cfg-auto" type="checkbox" checked /><span>Tự động qua ải sau 4 giây</span></label>
+        <button class="lq-btn lq-btn-primary" onclick="saveConfig()">Lưu cấu hình</button>
+      </div>
+    </div>
+
+    <div class="lq-card">
+      <h3 style="margin:0 0 10px;">Thêm ải giải mã mới</h3>
+      <label style="display:block;"><span class="lq-muted">Đề bài</span><input id="f-prompt" class="lq-input" placeholder="VD: Tính thể tích V₂ (Lít) khi..." /></label>
+      <div class="grid-2" style="margin-top:8px;">
+        <label><span class="lq-muted">Đáp án số chuẩn</span><input id="f-ans" class="lq-input" type="number" step="any" placeholder="VD: 12.5" /></label>
+        <label><span class="lq-muted">Đơn vị</span><input id="f-unit" class="lq-input" placeholder="VD: Lít, kPa, mol, K" /></label>
+      </div>
+      <label style="display:block; margin-top:8px;"><span class="lq-muted">Gợi ý công thức (tùy chọn)</span><input id="f-hint" class="lq-input" placeholder="VD: Dùng p₁V₁/T₁ = p₂V₂/T₂, nhớ đổi °C sang K" /></label>
+      <div style="margin-top:10px; text-align:right;"><button class="lq-btn lq-btn-primary" onclick="addQ()">+ Thêm ải</button></div>
+    </div>
+
+    <div class="lq-card">
+      <h3 style="margin:0 0 10px;">Danh sách các ải (<span id="q-count">0</span>)</h3>
+      <div id="q-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <script>
+      const GAME_ID = 'khi-ly-tuong-clapeyron-escape';
+      const DEFAULTS = [
+        { id: 'e1', prompt: 'Ải 1: Khí có p₁ = 1 atm, V₁ = 6 L ở 27°C (300 K). Khi nén đến V₂ = 3 L và tăng nhiệt độ lên 127°C (400 K), áp suất p₂ bằng bao nhiêu atm?', answer: 2.67, unit: 'atm', hint: 'p₂ = p₁·V₁·T₂ / (V₂·T₁)', points: 150 },
+        { id: 'e2', prompt: 'Ải 2: Một bình chứa 2 mol khí lý tưởng ở nhiệt độ 300 K, thể tích 8,31 L. Áp suất khí trong bình là bao nhiêu kPa (lấy R = 8,31 J/mol·K)?', answer: 600, unit: 'kPa', hint: 'Dùng pV = nRT (1 L = 10⁻³ m³ → p tính bằng Pa rồi đổi ra kPa)', points: 160 },
+        { id: 'e3', prompt: 'Ải 3: Thể tích một lượng khí tăng gấp đôi (V₂ = 2V₁) đồng thời áp suất tăng 1,5 lần (p₂ = 1,5p₁). Nhiệt độ tuyệt đối ban đầu T₁ = 300 K thì T₂ bằng bao nhiêu K?', answer: 900, unit: 'K', hint: 'T₂ = T₁ · (p₂V₂)/(p₁V₁)', points: 140 },
+        { id: 'e4', prompt: 'Ải 4: Bơm 0,5 mol khí vào bình dung tích 4,155 lít ở nhiệt độ 27°C (300 K). Áp suất trong bình là bao nhiêu kPa (R = 8,31)?', answer: 300, unit: 'kPa', hint: 'p = nRT / V (đổi V sang m³)', points: 160 },
+        { id: 'e5', prompt: 'Ải 5: Khí ở trạng thái 1 (p₁ = 100 kPa, V₁ = 10 L, T₁ = 250 K) chuyển sang trạng thái 2 (p₂ = 200 kPa, T₂ = 500 K). Thể tích V₂ bằng bao nhiêu Lít?', answer: 10, unit: 'Lít', hint: 'Tỉ số p/T không đổi nên V không đổi!', points: 150 }
+      ];
+      let items = [];
+
+      async function loadAll() {
+        await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS clapeyron_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+        const cfg = await MiniappSDK.storage.get('config');
+        if (cfg) {
+          document.getElementById('cfg-dur').value = cfg.durationSec || 40;
+          document.getElementById('cfg-tol').value = cfg.tolerancePct ?? 2;
+          document.getElementById('cfg-auto').checked = cfg.autoAdvance !== false;
+        }
+        const rows = await MiniappSDK.sql.query('SELECT * FROM clapeyron_items ORDER BY order_index ASC');
+        if (!rows.length) await seedDefaults();
+        else { items = rows.map(r => JSON.parse(r.payload_json)); renderList(); }
+      }
+      async function seedDefaults() {
+        await MiniappSDK.sql.exec('DELETE FROM clapeyron_items');
+        for (let i = 0; i < DEFAULTS.length; i++) {
+          await MiniappSDK.sql.exec('INSERT INTO clapeyron_items (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULTS[i].id, i, JSON.stringify(DEFAULTS[i])]);
+        }
+        items = [...DEFAULTS]; renderList();
+      }
+      async function resetDefaults() { await seedDefaults(); alert('Đã khôi phục 5 ải mẫu!'); }
+      async function saveConfig() {
+        await MiniappSDK.storage.set('config', {
+          durationSec: Math.max(15, Number(document.getElementById('cfg-dur').value) || 40),
+          tolerancePct: Math.max(0, Number(document.getElementById('cfg-tol').value) || 2),
+          autoAdvance: document.getElementById('cfg-auto').checked
+        });
+        alert('Đã lưu cấu hình!');
+      }
+      async function addQ() {
+        const prompt = document.getElementById('f-prompt').value.trim();
+        const answer = Number(document.getElementById('f-ans').value);
+        if (!prompt || Number.isNaN(answer)) return alert('Nhập đề bài và đáp án số hợp lệ!');
+        const id = 'e_' + Date.now();
+        const item = { id, prompt, answer, unit: document.getElementById('f-unit').value.trim(), hint: document.getElementById('f-hint').value.trim(), points: 150 };
+        await MiniappSDK.sql.exec('INSERT INTO clapeyron_items (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
+        items.push(item); document.getElementById('f-prompt').value = ''; renderList();
+      }
+      async function delQ(id) {
+        await MiniappSDK.sql.exec('DELETE FROM clapeyron_items WHERE id = ?', [id]);
+        items = items.filter(x => x.id !== id); renderList();
+      }
+      function renderList() {
+        document.getElementById('q-count').textContent = items.length;
+        document.getElementById('q-list').innerHTML = items.map((q, i) => `
+          <div class="q-item">
+            <div><strong>#${i+1}:</strong> ${q.prompt}<div class="lq-muted" style="font-size:0.85rem;">Đáp án: <strong>${q.answer} ${q.unit || ''}</strong> ${q.hint ? `· Gợi ý: ${q.hint}` : ''}</div></div>
+            <button class="lq-btn lq-btn-danger" style="padding:4px 10px;" onclick="delQ('${q.id}')">Xóa</button>
+          </div>`).join('');
+      }
+      MiniappSDK.onInit(() => loadAll());
+      MiniappSDK.ready(GAME_ID, 'settings');
+    </script>
+  </body>
+</html>

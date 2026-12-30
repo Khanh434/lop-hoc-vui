@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Thợ Săn Đồ Thị</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: #f8fafc; padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .panel { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
+      .grid-main { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; flex: 1; }
+      .opt-box { padding: 18px; border-radius: 12px; font-size: 1.35rem; font-weight: 700; color: #fff; display: flex; align-items: center; }
+      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
+      .opt-win { outline: 5px solid #22c55e; } .opt-dim { opacity: 0.3; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="panel" style="text-align:center; font-size:1.8rem; font-weight:800;">📈 Thợ Săn Đồ Thị Khí Lý Tưởng — Chờ giáo viên bắt đầu...</div>
+    </div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-graph-hunter';
+      let round = null, phase = 'WAITING', subCount = 0, revealData = null, timerId = null, lastTick = -1;
+
+      function graphSvg(axes, shape) {
+        const [yLabel, xLabel] = (axes || 'p-V').split('-');
+        let curve = '';
+        if (shape === 'hyperbola') {
+          curve = `<path d="M78 36 Q110 155 280 185" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />`;
+        } else if (shape === 'origin-line') {
+          curve = `<line x1="50" y1="200" x2="105" y2="164" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 6" />
+                   <line x1="105" y1="164" x2="270" y2="55" stroke="#facc15" stroke-width="5" stroke-linecap="round" />`;
+        } else if (shape === 'horiz') {
+          curve = `<line x1="75" y1="100" x2="270" y2="100" stroke="#4ade80" stroke-width="5" stroke-linecap="round" />
+                   <polygon points="185,100 172,92 172,108" fill="#4ade80" />`;
+        } else if (shape === 'vert') {
+          curve = `<line x1="160" y1="175" x2="160" y2="45" stroke="#fb923c" stroke-width="5" stroke-linecap="round" />
+                   <polygon points="160,95 152,108 168,108" fill="#fb923c" />`;
+        } else {
+          curve = `<line x1="90" y1="70" x2="245" y2="70" stroke="#4ade80" stroke-width="4" />
+                   <line x1="245" y1="70" x2="245" y2="165" stroke="#fb923c" stroke-width="4" />
+                   <path d="M245 165 Q160 140 90 70" fill="none" stroke="#38bdf8" stroke-width="4" />
+                   <circle cx="90" cy="70" r="6" fill="#fff" /><text x="76" y="64" fill="#fff" font-size="14" font-weight="700">1</text>
+                   <circle cx="245" cy="70" r="6" fill="#fff" /><text x="255" y="68" fill="#fff" font-size="14" font-weight="700">2</text>
+                   <circle cx="245" cy="165" r="6" fill="#fff" /><text x="255" y="172" fill="#fff" font-size="14" font-weight="700">3</text>`;
+        }
+        return `<svg viewBox="0 0 320 230" style="width:100%; max-width:440px;">
+          <line x1="50" y1="20" x2="50" y2="200" stroke="#e2e8f0" stroke-width="3" />
+          <line x1="50" y1="200" x2="300" y2="200" stroke="#e2e8f0" stroke-width="3" />
+          <text x="32" y="34" fill="#e2e8f0" font-size="18" font-weight="800">${yLabel}</text>
+          <text x="288" y="220" fill="#e2e8f0" font-size="18" font-weight="800">${xLabel}</text>
+          <text x="34" y="216" fill="#94a3b8" font-size="15" font-weight="700">O</text>
+          ${curve}
+        </svg>`;
+      }
+
+      MiniappSDK.net.on('GRAPH_START', (d) => {
+        round = d; phase = 'ACTIVE'; subCount = 0; revealData = null; lastTick = -1;
+        MiniappSDK.sound.play('round-start');
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-rem');
+          if (el && round) {
+            const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTick) { lastTick = rem; MiniappSDK.sound.play('tick'); }
+          }
+        }, 250);
+        render();
+      });
+      MiniappSDK.net.on('GRAPH_PROGRESS', (d) => {
+        subCount = d.count || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = subCount;
+      });
+      MiniappSDK.net.on('GRAPH_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        MiniappSDK.sound.play('correct'); render();
+      });
+      MiniappSDK.net.on('GRAPH_FINISH', (d) => {
+        clearInterval(timerId); phase = 'FINISHED'; revealData = d;
+        MiniappSDK.sound.play('victory'); render();
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') return;
+        if (phase === 'FINISHED') {
+          const rows = (revealData.leaderboard || []).slice(0, 5);
+          root.innerHTML = `<div class="panel" style="flex:1;"><h1 style="text-align:center;">🏆 Top Thợ Săn Đồ Thị</h1>
+            ${rows.map((p, i) => `<div style="display:flex; justify-content:space-between; font-size:1.5rem; padding:12px 16px; background:rgba(255,255,255,0.08); border-radius:12px; margin-bottom:10px;">
+              <span>#${i+1} <strong>${p.fullName}</strong></span><span>${p.sessionPoints} điểm</span></div>`).join('')}</div>`;
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        root.innerHTML = `
+          <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:1.3rem; font-weight:700;">Đồ thị ${round.index+1}/${round.total} · Đã chọn: <span id="s-sub">${subCount}</span></div>
+            <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#818cf8;">${rem}s</div>
+          </div>
+          <div class="panel" style="font-size:1.65rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          <div class="grid-main">
+            <div class="panel" style="display:flex; align-items:center; justify-content:center;">${graphSvg(round.axes, round.shape)}</div>
+            <div style="display:grid; grid-template-rows:repeat(4, 1fr); gap:12px;">
+              ${round.options.map((o, i) => `
+                <div class="opt-box opt-${i} ${phase === 'REVEALED' ? (revealData.correctIndex === i ? 'opt-win' : 'opt-dim') : ''}">
+                  ${String.fromCharCode(65+i)}. ${o}
+                </div>`).join('')}
+            </div>
+          </div>`;
+      }
+
+      MiniappSDK.onInit(() => {});
+      MiniappSDK.ready(GAME_ID, 'stage');
+    </script>
+  </body>
+</html>

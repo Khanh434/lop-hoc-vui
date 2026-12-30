@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cài đặt — Thợ Săn Đồ Thị Khí Lý Tưởng</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { padding: 16px; max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .q-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; background: var(--bg-card); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    </style>
+  </head>
+  <body>
+    <div class="lq-card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">Cấu hình Thợ Săn Đồ Thị</h2>
+          <p class="lq-muted" style="margin:4px 0 0;">Bộ câu hỏi nhận diện đồ thị Đẳng nhiệt, Đẳng áp, Đẳng tích trên các hệ (p,V), (p,T), (V,T).</p>
+        </div>
+        <button class="lq-btn lq-btn-secondary" onclick="resetDefaults()">Khôi phục bộ mẫu</button>
+      </div>
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <label style="width:220px;"><span class="lq-muted">Thời gian mỗi lượt (giây)</span><input id="cfg-dur" class="lq-input" type="number" min="10" max="90" value="20" /></label>
+        <label class="row" style="gap:6px; cursor:pointer;"><input id="cfg-auto" type="checkbox" checked /><span>Tự động qua lượt sau 4 giây</span></label>
+        <button class="lq-btn lq-btn-primary" onclick="saveConfig()">Lưu cấu hình</button>
+      </div>
+    </div>
+
+    <div class="lq-card">
+      <h3 style="margin:0 0 10px;">Thêm câu hỏi đồ thị</h3>
+      <label style="display:block;"><span class="lq-muted">Câu hỏi</span><input id="f-prompt" class="lq-input" placeholder="VD: Đồ thị bên dưới biểu diễn quá trình biến đổi nào?" /></label>
+      <div class="grid-2" style="margin-top:8px;">
+        <label><span class="lq-muted">Hệ trục tọa độ</span>
+          <select id="f-axes" class="lq-input">
+            <option value="p-V">Hệ (p, V)</option><option value="p-T">Hệ (p, T)</option><option value="V-T">Hệ (V, T)</option>
+          </select>
+        </label>
+        <label><span class="lq-muted">Dạng đường đồ thị hiển thị</span>
+          <select id="f-shape" class="lq-input">
+            <option value="hyperbola">Đường cong Hypebol</option>
+            <option value="origin-line">Đường thẳng kéo dài qua gốc O</option>
+            <option value="horiz">Đường thẳng song song trục hoành</option>
+            <option value="vert">Đường thẳng song song trục tung</option>
+            <option value="cycle">Chu trình tam giác 1→2→3→1</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid-2" style="margin-top:8px;">
+        <input id="f-o0" class="lq-input" placeholder="Đáp án A" /><input id="f-o1" class="lq-input" placeholder="Đáp án B" />
+        <input id="f-o2" class="lq-input" placeholder="Đáp án C" /><input id="f-o3" class="lq-input" placeholder="Đáp án D" />
+      </div>
+      <div class="row" style="margin-top:8px; justify-content:space-between;">
+        <select id="f-ans" class="lq-input" style="width:180px;">
+          <option value="0">Đáp án đúng: A</option><option value="1">Đáp án đúng: B</option><option value="2">Đáp án đúng: C</option><option value="3">Đáp án đúng: D</option>
+        </select>
+        <button class="lq-btn lq-btn-primary" onclick="addQ()">+ Thêm câu hỏi</button>
+      </div>
+    </div>
+
+    <div class="lq-card">
+      <h3 style="margin:0 0 10px;">Ngân hàng đồ thị (<span id="q-count">0</span>)</h3>
+      <div id="q-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <script>
+      const GAME_ID = 'khi-ly-tuong-graph-hunter';
+      const DEFAULTS = [
+        { id: 'g1', prompt: 'Đồ thị trên hệ tọa độ (p, V) bên dưới biểu diễn quá trình nào?', axes: 'p-V', shape: 'hyperbola', options: ['Quá trình đẳng nhiệt', 'Quá trình đẳng áp', 'Quá trình đẳng tích', 'Quá trình đoạn nhiệt'], correctIndex: 0, points: 100 },
+        { id: 'g2', prompt: 'Đồ thị đường thẳng kéo dài qua gốc tọa độ O trong hệ (p, T) là quá trình nào?', axes: 'p-T', shape: 'origin-line', options: ['Đẳng nhiệt', 'Đẳng tích', 'Đẳng áp', 'Không phải đẳng quá trình'], correctIndex: 1, points: 100 },
+        { id: 'g3', prompt: 'Đoạn đường thẳng song song trục hoành V trong hệ (p, V) mô tả quá trình:', axes: 'p-V', shape: 'horiz', options: ['Đẳng áp (p = const)', 'Đẳng tích (V = const)', 'Đẳng nhiệt (T = const)', 'Áp suất giảm dần'], correctIndex: 0, points: 110 },
+        { id: 'g4', prompt: 'Trong hệ (V, T), đường thẳng kéo dài đi qua gốc tọa độ biểu diễn:', axes: 'V-T', shape: 'origin-line', options: ['Quá trình đẳng tích', 'Quá trình đẳng nhiệt', 'Quá trình đẳng áp', 'Quá trình nén đẳng nhiệt'], correctIndex: 2, points: 110 },
+        { id: 'g5', prompt: 'Đường thẳng đứng song song trục tung p trong hệ (p, T) tương ứng với quá trình nào?', axes: 'p-T', shape: 'vert', options: ['Đẳng áp', 'Đẳng tích', 'Đẳng nhiệt', 'Nhiệt độ tăng'], correctIndex: 2, points: 120 },
+        { id: 'g6', prompt: 'Quan sát chu trình 1→2→3→1 trong hệ (p, V): Đoạn 1→2 nằm ngang và 2→3 thẳng đứng lần lượt là:', axes: 'p-V', shape: 'cycle', options: ['Đẳng áp và Đẳng tích', 'Đẳng nhiệt và Đẳng áp', 'Đẳng tích và Đẳng nhiệt', 'Đẳng áp và Đẳng nhiệt'], correctIndex: 0, points: 140 }
+      ];
+      let items = [];
+
+      async function loadAll() {
+        await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS graph_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+        const cfg = await MiniappSDK.storage.get('config');
+        if (cfg) {
+          document.getElementById('cfg-dur').value = cfg.durationSec || 20;
+          document.getElementById('cfg-auto').checked = cfg.autoAdvance !== false;
+        }
+        const rows = await MiniappSDK.sql.query('SELECT * FROM graph_items ORDER BY order_index ASC');
+        if (!rows.length) await seedDefaults();
+        else { items = rows.map(r => JSON.parse(r.payload_json)); renderList(); }
+      }
+
+      async function seedDefaults() {
+        await MiniappSDK.sql.exec('DELETE FROM graph_items');
+        for (let i = 0; i < DEFAULTS.length; i++) {
+          await MiniappSDK.sql.exec('INSERT INTO graph_items (id, order_index, payload_json) VALUES (?, ?, ?)', [DEFAULTS[i].id, i, JSON.stringify(DEFAULTS[i])]);
+        }
+        items = [...DEFAULTS];
+        renderList();
+      }
+      async function resetDefaults() { await seedDefaults(); alert('Đã khôi phục bộ câu hỏi đồ thị mẫu!'); }
+      async function saveConfig() {
+        await MiniappSDK.storage.set('config', {
+          durationSec: Math.max(10, Number(document.getElementById('cfg-dur').value) || 20),
+          autoAdvance: document.getElementById('cfg-auto').checked
+        });
+        alert('Đã lưu cấu hình!');
+      }
+      async function addQ() {
+        const prompt = document.getElementById('f-prompt').value.trim();
+        if (!prompt) return alert('Nhập nội dung câu hỏi!');
+        const id = 'g_' + Date.now();
+        const item = {
+          id, prompt,
+          axes: document.getElementById('f-axes').value,
+          shape: document.getElementById('f-shape').value,
+          options: [0,1,2,3].map(i => document.getElementById('f-o'+i).value.trim() || ('Đáp án ' + String.fromCharCode(65+i))),
+          correctIndex: Number(document.getElementById('f-ans').value) || 0,
+          points: 110
+        };
+        await MiniappSDK.sql.exec('INSERT INTO graph_items (id, order_index, payload_json) VALUES (?, ?, ?)', [id, items.length, JSON.stringify(item)]);
+        items.push(item);
+        document.getElementById('f-prompt').value = '';
+        renderList();
+      }
+      async function delQ(id) {
+        await MiniappSDK.sql.exec('DELETE FROM graph_items WHERE id = ?', [id]);
+        items = items.filter(x => x.id !== id);
+        renderList();
+      }
+      function renderList() {
+        document.getElementById('q-count').textContent = items.length;
+        document.getElementById('q-list').innerHTML = items.map((q, i) => `
+          <div class="q-item">
+            <div>
+              <strong>#${i+1} [${q.axes} · ${q.shape}]:</strong> ${q.prompt}
+              <div class="lq-muted" style="font-size:0.85rem;">Đúng: ${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}</div>
+            </div>
+            <button class="lq-btn lq-btn-danger" style="padding:4px 10px;" onclick="delQ('${q.id}')">Xóa</button>
+          </div>`).join('');
+      }
+      MiniappSDK.onInit(() => loadAll());
+      MiniappSDK.ready(GAME_ID, 'settings');
+    </script>
+  </body>
+</html>

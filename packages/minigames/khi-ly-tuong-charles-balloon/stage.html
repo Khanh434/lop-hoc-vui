@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Khinh Khí Cầu Nhiệt Động</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: #f8fafc; padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .panel { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
+      .sky-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-items: end; height: 220px; background: linear-gradient(180deg, rgba(14,165,233,0.28), rgba(251,146,60,0.18)); border-radius: 14px; padding: 14px; }
+      .b-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+      .b-bar { width: 46px; border-radius: 23px 23px 8px 8px; background: linear-gradient(180deg, #fb923c, #ef4444); display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; font-weight: 800; transition: height 0.5s ease; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="panel" style="text-align:center; font-size:1.8rem; font-weight:800;">🎈 Khinh Khí Cầu Nhiệt Động — Chờ giáo viên cất cánh...</div>
+    </div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-charles-balloon';
+      let round = null, phase = 'WAITING', subCount = 0, revealData = null, timerId = null, lastTick = -1;
+
+      MiniappSDK.net.on('CHARLES_START', (d) => {
+        round = d; phase = 'ACTIVE'; subCount = 0; revealData = null; lastTick = -1;
+        MiniappSDK.sound.play('round-start');
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-rem');
+          if (el && round) {
+            const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTick) { lastTick = rem; MiniappSDK.sound.play('tick'); }
+          }
+        }, 250);
+        render();
+      });
+      MiniappSDK.net.on('CHARLES_PROGRESS', (d) => {
+        subCount = d.count || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = subCount;
+      });
+      MiniappSDK.net.on('CHARLES_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        MiniappSDK.sound.play('correct'); render();
+      });
+      MiniappSDK.net.on('CHARLES_FINISH', (d) => {
+        clearInterval(timerId); phase = 'FINISHED'; revealData = d;
+        MiniappSDK.sound.play('victory'); render();
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') return;
+        if (phase === 'FINISHED') {
+          const rows = (revealData.leaderboard || []).slice(0, 5);
+          root.innerHTML = `<div class="panel" style="flex:1;"><h1 style="text-align:center;">🏆 Top Khinh Khí Cầu Bay Cao Nhất</h1>
+            ${rows.map((p, i) => `<div style="display:flex; justify-content:space-between; font-size:1.5rem; padding:12px 16px; background:rgba(255,255,255,0.08); border-radius:12px; margin-bottom:10px;">
+              <span>#${i+1} <strong>${p.fullName}</strong></span><span>${p.sessionPoints} m</span></div>`).join('')}</div>`;
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        const top = (revealData && revealData.topBalloons) || [];
+        const maxPts = Math.max(100, ...top.map(t => t.sessionPoints));
+        root.innerHTML = `
+          <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:1.3rem; font-weight:700;">Chặng ${round.index+1}/${round.total} · Đã nộp: <span id="s-sub">${subCount}</span></div>
+            <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#fb923c;">${rem}s</div>
+          </div>
+          <div class="panel" style="font-size:1.8rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          ${phase === 'REVEALED' ? `
+            <div class="panel" style="text-align:center; font-size:1.5rem; color:#4ade80; font-weight:800;">
+              ✓ Đáp án chuẩn: ${revealData.type === 'numeric' ? `${revealData.answer} ${revealData.unit || ''}` : `${String.fromCharCode(65 + revealData.correctIndex)}. ${round.options[revealData.correctIndex]}`}
+              (${revealData.okCount}/${revealData.totalSub} bạn đúng)
+            </div>
+            <div class="sky-track">
+              ${top.map(t => {
+                const h = Math.max(36, Math.round((t.sessionPoints / maxPts) * 165));
+                return `<div class="b-col"><div class="b-bar" style="height:${h}px;">🎈</div><div style="font-size:0.85rem; margin-top:6px; text-align:center;">${t.fullName.split(' ').slice(-1)[0]} (${t.sessionPoints}m)</div></div>`;
+              }).join('')}
+            </div>` : `
+            <div class="panel" style="flex:1; display:flex; align-items:center; justify-content:center; font-size:1.4rem; color:#cbd5e1;">
+              ${round.type === 'numeric' ? 'Học sinh đang tính toán và nhập đáp số trên điện thoại...' : `
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; width:100%;">
+                  ${round.options.map((o, i) => `<div style="padding:18px; border-radius:12px; background:rgba(255,255,255,0.1); font-weight:700;">${String.fromCharCode(65+i)}. ${o}</div>`).join('')}
+                </div>`}
+            </div>`}`;
+      }
+
+      MiniappSDK.onInit(() => {});
+      MiniappSDK.ready(GAME_ID, 'stage');
+    </script>
+  </body>
+</html>

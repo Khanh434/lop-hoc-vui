@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Đấu Trường Phân Tử</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: #f8fafc; padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .panel { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
+      .grid-main { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; flex: 1; }
+      .opt-box { padding: 18px; border-radius: 14px; font-size: 1.45rem; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; }
+      .tf-0 { background: #16a34a; } .tf-1 { background: #dc2626; }
+      .r-0 { background: var(--opt-a); } .r-1 { background: var(--opt-b); } .r-2 { background: var(--opt-c); color: #111827; } .r-3 { background: var(--opt-d); }
+      .win { outline: 5px solid #fde047; } .dim { opacity: 0.3; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="panel" style="text-align:center; font-size:1.8rem; font-weight:800;">⚛️ Đấu Trường Phân Tử — Chờ giáo viên bắt đầu...</div>
+    </div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-molecule-dash';
+      let round = null, phase = 'WAITING', subCount = 0, revealData = null, timerId = null, lastTick = -1;
+      let animId = null, particles = [];
+
+      function startParticles(speedMode) {
+        if (animId) cancelAnimationFrame(animId);
+        const spd = speedMode === 'fast' ? 4.2 : speedMode === 'slow' ? 1.1 : 2.3;
+        particles = Array.from({ length: 22 }, (_, i) => {
+          const a = Math.random() * Math.PI * 2;
+          return { x: 20 + Math.random() * 240, y: 20 + Math.random() * 160, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: ['#38bdf8','#f472b6','#facc15','#4ade80'][i % 4] };
+        });
+        const tick = () => {
+          const cv = document.getElementById('mol-canvas');
+          if (!cv) return;
+          const ctx = cv.getContext('2d');
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          for (const p of particles) {
+            p.x += p.vx; p.y += p.vy;
+            if (p.x < 8 || p.x > cv.width - 8) p.vx *= -1;
+            if (p.y < 8 || p.y > cv.height - 8) p.vy *= -1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+            ctx.fillStyle = p.color; ctx.fill();
+          }
+          animId = requestAnimationFrame(tick);
+        };
+        animId = requestAnimationFrame(tick);
+      }
+
+      MiniappSDK.net.on('MOL_START', (d) => {
+        round = d; phase = 'ACTIVE'; subCount = 0; revealData = null; lastTick = -1;
+        MiniappSDK.sound.play('round-start');
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-rem');
+          if (el && round) {
+            const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTick) { lastTick = rem; MiniappSDK.sound.play('tick'); }
+          }
+        }, 250);
+        render();
+        startParticles(d.speed || 'normal');
+      });
+      MiniappSDK.net.on('MOL_PROGRESS', (d) => {
+        subCount = d.count || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = subCount;
+      });
+      MiniappSDK.net.on('MOL_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        MiniappSDK.sound.play('correct'); render();
+        startParticles(round.speed || 'normal');
+      });
+      MiniappSDK.net.on('MOL_FINISH', (d) => {
+        clearInterval(timerId); cancelAnimationFrame(animId); phase = 'FINISHED'; revealData = d;
+        MiniappSDK.sound.play('victory'); render();
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') return;
+        if (phase === 'FINISHED') {
+          const rows = (revealData.leaderboard || []).slice(0, 5);
+          root.innerHTML = `<div class="panel" style="flex:1;"><h1 style="text-align:center;">🏆 Top Vua Động Học Phân Tử</h1>
+            ${rows.map((p, i) => `<div style="display:flex; justify-content:space-between; font-size:1.5rem; padding:12px 16px; background:rgba(255,255,255,0.08); border-radius:12px; margin-bottom:10px;">
+              <span>#${i+1} <strong>${p.fullName}</strong></span><span>${p.sessionPoints} điểm</span></div>`).join('')}</div>`;
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        root.innerHTML = `
+          <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:1.3rem; font-weight:700;">Lượt ${round.index+1}/${round.total} · Đã phản xạ: <span id="s-sub">${subCount}</span></div>
+            <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#c084fc;">${rem}s</div>
+          </div>
+          <div class="panel" style="font-size:1.65rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          <div class="grid-main">
+            <div class="panel" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;">
+              <canvas id="mol-canvas" width="280" height="200" style="background:#0f172a; border:3px solid #a855f7; border-radius:12px;"></canvas>
+              <div style="font-size:0.95rem; color:#e9d5ff;">Mô phỏng chuyển động nhiệt phân tử</div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+              ${round.options.map((o, i) => `
+                <div class="opt-box ${round.type === 'tf' ? 'tf-' + i : 'r-' + i} ${phase === 'REVEALED' ? (revealData.correctIndex === i ? 'win' : 'dim') : ''}">
+                  ${o}
+                </div>`).join('')}
+            </div>
+          </div>`;
+      }
+
+      MiniappSDK.onInit(() => {});
+      MiniappSDK.ready(GAME_ID, 'stage');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Player — Giải Mã Clapeyron</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
+      .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+      .calc-btn { padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); background: #f8fafc; font-weight: 700; font-size: 1rem; cursor: pointer; }
+      .calc-op { background: #e0f2fe; color: #0369a1; }
+      .calc-eq { background: #059669; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="lq-card" style="text-align:center;">Đang chờ giáo viên mở khóa ải đầu tiên...</div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-clapeyron-escape';
+      let round = null, phase = 'WAITING', submitted = false, ansVal = '', calcExpr = '', revealData = null, timerId = null;
+
+      MiniappSDK.net.on('CLAP_START', (d) => {
+        round = d; phase = 'ACTIVE'; submitted = false; ansVal = ''; calcExpr = ''; revealData = null;
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('p-rem');
+          if (el && round) el.textContent = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000)) + 's';
+        }, 250);
+        render();
+      });
+
+      MiniappSDK.net.on('CLAP_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        const ok = submitted && Math.abs(Number(ansVal) - d.answer) <= Math.max(0.02, Math.abs(d.answer) * 0.025);
+        MiniappSDK.sound.play(ok ? 'correct' : 'wrong');
+        render();
+      });
+
+      MiniappSDK.net.on('CLAP_FINISH', () => { clearInterval(timerId); phase = 'FINISHED'; render(); });
+
+      function cPress(ch) {
+        if (ch === 'C') calcExpr = '';
+        else if (ch === '=') {
+          try {
+            if (!/^[0-9+\-*/.() ]+$/.test(calcExpr)) return;
+            const res = Function('"use strict";return (' + calcExpr + ')')();
+            if (Number.isFinite(res)) {
+              calcExpr = String(Number(res.toFixed(4)));
+              document.getElementById('ans-in').value = calcExpr;
+            }
+          } catch {}
+        } else {
+          calcExpr += ch;
+        }
+        const disp = document.getElementById('calc-disp');
+        if (disp) disp.value = calcExpr;
+      }
+
+      function submitCode() {
+        const v = document.getElementById('ans-in').value.trim();
+        if (!v || Number.isNaN(Number(v))) return alert('Hãy nhập đáp số hợp lệ!');
+        ansVal = v; submitted = true;
+        MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('CLAP_SUBMIT', { value: Number(v) });
+        render();
+      }
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') { root.innerHTML = '<div class="lq-card" style="text-align:center;">🔐 Đang chờ giáo viên mở ải...</div>'; return; }
+        if (phase === 'FINISHED') { root.innerHTML = '<div class="lq-card" style="text-align:center;"><h3>Hoàn tất giải mã!</h3><p class="lq-muted">Xem bảng xếp hạng trên màn hình chiếu.</p></div>'; return; }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        root.innerHTML = `<div class="lq-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; font-weight:700;">
+            <span>Ải ${round.index+1}/${round.total}</span><span id="p-rem" style="color:var(--primary);">${rem}s</span>
+          </div>
+          <div style="font-weight:700;">${round.prompt}</div>
+          ${round.hint ? `<div class="lq-muted" style="font-size:0.85rem;">💡 ${round.hint}</div>` : ''}
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="ans-in" class="lq-input" type="number" step="any" placeholder="Nhập đáp số..." value="${ansVal}" ${submitted || phase !== 'ACTIVE' ? 'disabled' : ''} style="font-size:1.2rem; font-weight:700;" />
+            <strong>${round.unit || ''}</strong>
+          </div>
+          ${phase === 'ACTIVE'
+            ? `<button class="lq-btn lq-btn-primary" ${submitted ? 'disabled' : ''} onclick="submitCode()">${submitted ? 'Đã gửi mật mã ✓' : 'Mở khóa ải'}</button>`
+            : `<div class="lq-card" style="background:#f0fdf4;">Mật mã đúng: <strong>${revealData.answer} ${revealData.unit || ''}</strong></div>`}
+          <details style="margin-top:4px;">
+            <summary style="cursor:pointer; font-weight:600; color:var(--primary);">🧮 Máy tính nháp mini</summary>
+            <input id="calc-disp" class="lq-input" readonly value="${calcExpr}" placeholder="0" style="margin-top:6px; text-align:right; font-weight:700;" />
+            <div class="calc-grid">
+              ${['7','8','9','/','4','5','6','*','1','2','3','-','0','.','C','+'].map(k => `<button type="button" class="calc-btn ${'/+-*'.includes(k)?'calc-op':''}" onclick="cPress('${k}')">${k}</button>`).join('')}
+              <button type="button" class="calc-btn calc-eq" style="grid-column: span 4;" onclick="cPress('=')">= (Điền vào ô đáp số)</button>
+            </div>
+          </details>
+        </div>`;
+      }
+
+      MiniappSDK.onInit(() => render());
+      MiniappSDK.ready(GAME_ID, 'player');
+    </script>
+  </body>
+</html>

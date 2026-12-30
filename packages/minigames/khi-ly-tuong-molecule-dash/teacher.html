@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teacher — Đấu Trường Phân Tử</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 12px; display: flex; flex-direction: column; gap: 12px; height: 100vh; }
+      .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .ans-box { background: #faf5ff; border: 1px solid #d8b4fe; color: #6b21a8; padding: 10px 14px; border-radius: 10px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:12px; flex:1;"></div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-molecule-dash';
+      const FALLBACK = [
+        { id: 'm1', type: 'tf', speed: 'normal', prompt: 'Các phân tử khí chuyển động hỗn loạn không ngừng; nhiệt độ càng cao thì chuyển động nhiệt càng nhanh.', options: ['ĐÚNG', 'SAI'], correctIndex: 0, points: 100 },
+        { id: 'm2', type: 'ratio', speed: 'fast', prompt: 'Tăng nhiệt độ tuyệt đối T lên 4 lần thì động năng trung bình của phân tử thay đổi thế nào?', options: ['Tăng 2 lần (×2)', 'Tăng 4 lần (×4)', 'Tăng 16 lần (×16)', 'Không đổi'], correctIndex: 1, points: 120 },
+        { id: 'm3', type: 'ratio', speed: 'fast', prompt: 'Khi nhiệt độ tuyệt đối T tăng 4 lần, tốc độ căn quân phương v_rms thay đổi thế nào?', options: ['Tăng 2 lần (×2)', 'Tăng 4 lần (×4)', 'Giảm 2 lần (÷2)', 'Không đổi'], correctIndex: 0, points: 130 },
+        { id: 'm4', type: 'tf', speed: 'slow', prompt: 'Động năng tịnh tiến trung bình của phân tử khí lý tưởng phụ thuộc vào khối lượng phân tử và nhiệt độ.', options: ['ĐÚNG', 'SAI'], correctIndex: 1, points: 110 },
+        { id: 'm5', type: 'ratio', speed: 'normal', prompt: 'Giữ nguyên T, tăng mật độ phân tử μ gấp đôi thì áp suất p thay đổi thế nào?', options: ['Tăng 2 lần (×2)', 'Tăng 4 lần (×4)', 'Giảm 2 lần (÷2)', 'Không đổi'], correctIndex: 0, points: 120 }
+      ];
+
+      let items = [], cfg = { durationSec: 15, autoAdvance: true }, idx = -1, phase = 'READY', endsAt = 0, timerId = null, autoId = null;
+      let participants = [], onlineCount = 0, submissions = new Map(), streaks = new Map();
+
+      async function initLoad() {
+        try {
+          const c = await MiniappSDK.storage.get('config');
+          if (c) cfg = { ...cfg, ...c };
+          await MiniappSDK.sql.exec('CREATE TABLE IF NOT EXISTS mol_items (id TEXT PRIMARY KEY, order_index INTEGER NOT NULL, payload_json TEXT NOT NULL)');
+          const rows = await MiniappSDK.sql.query('SELECT * FROM mol_items ORDER BY order_index ASC');
+          items = rows.length ? rows.map(r => JSON.parse(r.payload_json)) : FALLBACK;
+        } catch { items = FALLBACK; }
+        render();
+      }
+
+      function startGame() { idx = 0; streaks.clear(); startRound(); }
+
+      function startRound() {
+        clearTimeout(autoId); clearInterval(timerId);
+        if (idx >= items.length) { finishGame(); return; }
+        const q = items[idx];
+        phase = 'ACTIVE'; submissions.clear();
+        endsAt = Date.now() + cfg.durationSec * 1000;
+        MiniappSDK.sound.play('round-start');
+        MiniappSDK.net.broadcast('MOL_START', { index: idx, total: items.length, type: q.type, speed: q.speed || 'normal', prompt: q.prompt, options: q.options, endsAt });
+        timerId = setInterval(() => {
+          const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+          const el = document.getElementById('t-rem');
+          if (el) el.textContent = rem + 's';
+          if (rem <= 0) revealRound();
+        }, 250);
+        render();
+      }
+
+      async function revealRound() {
+        if (phase !== 'ACTIVE') return;
+        clearInterval(timerId); phase = 'REVEALED';
+        const q = items[idx];
+        let okCount = 0;
+        for (const [sid, sub] of submissions.entries()) {
+          if (sub.choice === q.correctIndex) {
+            okCount++;
+            const st = (streaks.get(sid) || 0) + 1;
+            streaks.set(sid, st);
+            const pts = Math.round(((Math.max(0, endsAt - sub.at) / (cfg.durationSec * 1000)) * 0.4 + 0.6) * (q.points || 110)) + (st > 1 ? 25 : 0);
+            await MiniappSDK.host.addPoints(sid, pts, `Phân tử #${idx+1} (Combo x${st})`);
+            await MiniappSDK.host.setPlayerStatus(sid, `Chuẩn +${pts}`);
+          } else {
+            streaks.set(sid, 0);
+            await MiniappSDK.host.setPlayerStatus(sid, 'Chưa đúng');
+          }
+        }
+        MiniappSDK.net.broadcast('MOL_REVEAL', { correctIndex: q.correctIndex, okCount, totalSub: submissions.size });
+        render();
+        if (cfg.autoAdvance) autoId = setTimeout(() => { idx++; startRound(); }, 3500);
+      }
+
+      async function finishGame() {
+        clearInterval(timerId); clearTimeout(autoId); phase = 'FINISHED';
+        const sorted = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints);
+        if (sorted[0] && sorted[0].sessionPoints > 0) await MiniappSDK.host.grantAchievement(sorted[0].studentId, 'Vua Động Học Phân Tử', '⚛️');
+        const rowsHtml = sorted.slice(0, 10).map((p, i) => `<tr><td>#${i+1}</td><td>${p.fullName}</td><td><strong>${p.sessionPoints}</strong></td></tr>`).join('');
+        await MiniappSDK.host.writeHistoryLog('Tổng kết Đấu Trường Phân Tử', {
+          html: `<div><h4>Bảng điểm Động học chất khí</h4><table style="width:100%;border-collapse:collapse;"><thead><tr><th align="left">Hạng</th><th align="left">Học sinh</th><th align="left">Điểm</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`
+        });
+        MiniappSDK.net.broadcast('MOL_FINISH', { leaderboard: sorted.slice(0, 10) });
+        MiniappSDK.sound.play('victory');
+        render();
+      }
+
+      MiniappSDK.net.on('MOL_SUBMIT', async (d, sid) => {
+        if (phase !== 'ACTIVE' || !sid || submissions.has(sid)) return;
+        submissions.set(sid, { choice: d.choice, at: Date.now() });
+        await MiniappSDK.host.setPlayerStatus(sid, 'Đã phản xạ');
+        MiniappSDK.net.sendToStage('MOL_PROGRESS', { count: submissions.size });
+        const el = document.getElementById('t-sub');
+        if (el) el.textContent = submissions.size;
+      });
+
+      MiniappSDK.onParticipants((d) => {
+        participants = d.participants || []; onlineCount = d.onlineCount || 0;
+        const el = document.getElementById('t-on');
+        if (el) el.textContent = onlineCount;
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'READY') {
+          root.innerHTML = `<div class="lq-card" style="text-align:center; padding:28px;">
+            <h2 style="margin:0 0 8px;">Đấu Trường Phân Tử (Động Học Chất Khí)</h2>
+            <p class="lq-muted">Số lượt: <strong>${items.length}</strong> · Thời gian/lượt: <strong>${cfg.durationSec}s</strong> · Sĩ số: <strong id="t-on">${onlineCount}</strong></p>
+            <button class="lq-btn lq-btn-primary" style="margin-top:12px; padding:12px 24px;" onclick="startGame()">Mở đấu trường</button>
+          </div>`;
+          return;
+        }
+        if (phase === 'FINISHED') {
+          const top = [...participants].sort((a, b) => b.sessionPoints - a.sessionPoints).slice(0, 5);
+          root.innerHTML = `<div class="lq-card"><h2>Kết thúc đấu trường!</h2>
+            ${top.map((p, i) => `<div style="padding:6px 0; border-bottom:1px solid var(--border-color);">#${i+1} <strong>${p.fullName}</strong> — ${p.sessionPoints} điểm</div>`).join('')}
+            <button class="lq-btn lq-btn-primary" style="margin-top:12px;" onclick="startGame()">Đấu lại</button></div>`;
+          return;
+        }
+        const q = items[idx];
+        root.innerHTML = `<div class="lq-card">
+          <div class="row" style="justify-content:space-between;">
+            <strong>Lượt ${idx+1}/${items.length} (${q.type === 'tf' ? 'Đúng/Sai' : 'Tỉ lệ'})</strong>
+            <div class="row"><span>Đã chọn: <strong id="t-sub">${submissions.size}</strong>/<span id="t-on">${onlineCount}</span></span>
+            <span>Còn: <strong id="t-rem" style="color:var(--primary);">${Math.max(0, Math.ceil((endsAt - Date.now())/1000))}s</strong></span></div>
+          </div>
+          <h3 style="margin:12px 0;">${q.prompt}</h3>
+          <div class="ans-box">⚛️ Đáp án đúng: ${q.options[q.correctIndex]}</div>
+          <div class="row" style="margin-top:14px;">
+            ${phase === 'ACTIVE' ? `<button class="lq-btn lq-btn-primary" onclick="revealRound()">Chốt nhanh</button>` : `<button class="lq-btn lq-btn-primary" onclick="idx++; startRound()">Lượt tiếp →</button>`}
+            <button class="lq-btn lq-btn-danger" onclick="finishGame()">Kết thúc</button>
+          </div></div>`;
+      }
+
+      MiniappSDK.onInit(() => initLoad());
+      MiniappSDK.ready(GAME_ID, 'teacher');
+    </script>
+  </body>
+</html>

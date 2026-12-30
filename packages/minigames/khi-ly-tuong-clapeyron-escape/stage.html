@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Giải Mã Clapeyron</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: #f8fafc; padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .panel { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 20px; }
+      .locks { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+      .lock-box { min-width: 120px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.08); text-align: center; border: 2px solid rgba(255,255,255,0.15); }
+      .lock-active { border-color: #34d399; background: rgba(16, 185, 129, 0.2); }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="panel" style="text-align:center; font-size:1.8rem; font-weight:800;">🔐 Giải Mã Clapeyron — Chờ giáo viên mở khóa...</div>
+    </div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-clapeyron-escape';
+      let round = null, phase = 'WAITING', subCount = 0, revealData = null, timerId = null, lastTick = -1;
+
+      MiniappSDK.net.on('CLAP_START', (d) => {
+        round = d; phase = 'ACTIVE'; subCount = 0; revealData = null; lastTick = -1;
+        MiniappSDK.sound.play('round-start');
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-rem');
+          if (el && round) {
+            const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTick) { lastTick = rem; MiniappSDK.sound.play('tick'); }
+          }
+        }, 250);
+        render();
+      });
+      MiniappSDK.net.on('CLAP_PROGRESS', (d) => {
+        subCount = d.count || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = subCount;
+      });
+      MiniappSDK.net.on('CLAP_REVEAL', (d) => {
+        clearInterval(timerId); phase = 'REVEALED'; revealData = d;
+        MiniappSDK.sound.play('correct'); render();
+      });
+      MiniappSDK.net.on('CLAP_FINISH', (d) => {
+        clearInterval(timerId); phase = 'FINISHED'; revealData = d;
+        MiniappSDK.sound.play('victory'); render();
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') return;
+        if (phase === 'FINISHED') {
+          const rows = (revealData.leaderboard || []).slice(0, 5);
+          root.innerHTML = `<div class="panel" style="flex:1;"><h1 style="text-align:center;">🏆 Top Chuyên Gia Clapeyron</h1>
+            ${rows.map((p, i) => `<div style="display:flex; justify-content:space-between; font-size:1.5rem; padding:12px 16px; background:rgba(255,255,255,0.08); border-radius:12px; margin-bottom:10px;">
+              <span>#${i+1} <strong>${p.fullName}</strong></span><span>${p.sessionPoints} điểm</span></div>`).join('')}</div>`;
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        const rates = (revealData && revealData.stageRates) || [];
+        root.innerHTML = `
+          <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:1.3rem; font-weight:700;">Ải ${round.index+1}/${round.total} · Đã nhập mã: <span id="s-sub">${subCount}</span></div>
+            <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#34d399;">${rem}s</div>
+          </div>
+          <div class="panel" style="font-size:1.65rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          <div class="panel" style="flex:1; display:flex; flex-direction:column; justify-content:center; gap:20px;">
+            <div class="locks">
+              ${Array.from({ length: round.total }, (_, i) => `
+                <div class="lock-box ${i === round.index ? 'lock-active' : ''}">
+                  <div style="font-size:2rem;">${i < round.index || (i === round.index && phase === 'REVEALED') ? '🔓' : '🔒'}</div>
+                  <div style="font-weight:700;">Ải ${i+1}</div>
+                  ${rates[i] !== undefined ? `<div style="color:#6ee7b7; font-size:0.9rem;">${rates[i]}% mở</div>` : ''}
+                </div>`).join('')}
+            </div>
+            ${phase === 'REVEALED' ? `<div style="text-align:center; font-size:1.7rem; color:#4ade80; font-weight:800;">✓ Mật mã: ${revealData.answer} ${revealData.unit || ''} (${revealData.okCount}/${revealData.totalSub} bạn đúng)</div>` : ''}
+          </div>`;
+      }
+
+      MiniappSDK.onInit(() => {});
+      MiniappSDK.ready(GAME_ID, 'stage');
+    </script>
+  </body>
+</html>

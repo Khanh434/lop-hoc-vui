@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Phòng Thí Nghiệm Đẳng Nhiệt</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: var(--text-stage); padding: 20px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .stage-panel { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 22px; color: #f8fafc; }
+      .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; flex: 1; }
+      .opt-box { padding: 16px; border-radius: 12px; font-size: 1.3rem; font-weight: 700; color: #fff; }
+      .opt-0 { background: var(--opt-a); } .opt-1 { background: var(--opt-b); } .opt-2 { background: var(--opt-c); color: #111827; } .opt-3 { background: var(--opt-d); }
+      .opt-win { outline: 5px solid #22c55e; } .opt-dim { opacity: 0.3; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="stage-panel" style="text-align:center; font-size:1.8rem; font-weight:800;">Phòng Thí Nghiệm Đẳng Nhiệt (Boyle) — Chờ giáo viên bắt đầu...</div>
+    </div>
+    <script>
+      const GAME_ID = 'khi-ly-tuong-boyle-lab';
+      let round = null;
+      let phase = 'WAITING';
+      let subCount = 0;
+      let revealData = null;
+      let timerId = null;
+      let lastTick = -1;
+
+      MiniappSDK.net.on('BOYLE_START', (d) => {
+        round = d; phase = 'ACTIVE'; subCount = 0; revealData = null; lastTick = -1;
+        MiniappSDK.sound.play('round-start');
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-rem');
+          if (el && round) {
+            const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTick) { lastTick = rem; MiniappSDK.sound.play('tick'); }
+          }
+        }, 250);
+        render();
+      });
+
+      MiniappSDK.net.on('BOYLE_PROGRESS', (d) => {
+        subCount = d.count || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = subCount;
+      });
+
+      MiniappSDK.net.on('BOYLE_REVEAL', (d) => {
+        clearInterval(timerId);
+        phase = 'REVEALED';
+        revealData = d;
+        MiniappSDK.sound.play('correct');
+        render();
+      });
+
+      MiniappSDK.net.on('BOYLE_FINISH', (d) => {
+        clearInterval(timerId);
+        phase = 'FINISHED';
+        revealData = d;
+        MiniappSDK.sound.play('victory');
+        render();
+      });
+
+      function render() {
+        const root = document.getElementById('app');
+        if (phase === 'WAITING') return;
+        if (phase === 'FINISHED') {
+          const rows = (revealData.leaderboard || []).slice(0, 5);
+          root.innerHTML = `<div class="stage-panel" style="flex:1;">
+            <h1 style="margin:0 0 16px; text-align:center;">🏆 Bảng Xếp Hạng Định Luật Boyle</h1>
+            ${rows.map((p, i) => `<div style="display:flex; justify-content:space-between; font-size:1.5rem; padding:12px 16px; background:rgba(255,255,255,0.08); border-radius:12px; margin-bottom:10px;">
+              <span>#${i+1} <strong>${p.fullName}</strong></span><span>${p.sessionPoints} điểm</span></div>`).join('')}
+          </div>`;
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((round.endsAt - Date.now()) / 1000));
+        root.innerHTML = `
+          <div class="stage-panel" style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:1.3rem; font-weight:700;">Câu ${round.index + 1}/${round.total} · Đã nộp: <span id="s-sub">${subCount}</span></div>
+            <div id="s-rem" style="font-size:2.2rem; font-weight:900; color:#38bdf8;">${rem}s</div>
+          </div>
+          <div class="stage-panel" style="font-size:1.75rem; font-weight:800; text-align:center;">${round.prompt}</div>
+          ${round.type === 'piston' ? `
+            <div class="grid-2">
+              <div class="stage-panel" style="display:flex; flex-direction:column; justify-content:center; align-items:center; gap:12px;">
+                <svg viewBox="0 0 320 180" style="width:100%; max-width:420px;">
+                  <rect x="20" y="30" width="240" height="120" rx="10" fill="none" stroke="#94a3b8" stroke-width="5" />
+                  <rect x="24" y="34" width="${phase === 'REVEALED' ? Math.max(24, Math.min(220, (revealData.targetV / (round.vMax || 8)) * 220)) : 120}" height="112" rx="6" fill="rgba(56,189,248,0.45)" />
+                  <rect x="${phase === 'REVEALED' ? Math.max(48, Math.min(244, 24 + (revealData.targetV / (round.vMax || 8)) * 220)) : 144}" y="32" width="14" height="116" fill="#e2e8f0" />
+                  <text x="160" y="172" fill="#93c5fd" font-size="14" text-anchor="middle">${phase === 'REVEALED' ? `Thể tích chuẩn: V₂ = ${revealData.targetV.toFixed(2)} L` : 'Học sinh đang điều chỉnh Pít-tông trên điện thoại...'}</text>
+                </svg>
+              </div>
+              <div class="stage-panel" style="display:flex; flex-direction:column; justify-content:center; gap:10px; font-size:1.4rem;">
+                <div>Áp suất ban đầu p₁ = <strong>${round.p1} kPa</strong></div>
+                <div>Thể tích ban đầu V₁ = <strong>${round.v1} L</strong></div>
+                <div style="color:#38bdf8;">Mục tiêu p₂ = <strong>${round.targetP} kPa</strong></div>
+                ${phase === 'REVEALED' ? `<div style="color:#4ade80; font-weight:800; margin-top:8px;">✓ ${revealData.correctCount}/${revealData.totalSub} bạn đạt chuẩn!</div>` : ''}
+              </div>
+            </div>
+          ` : `
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; flex:1;">
+              ${round.options.map((o, i) => `
+                <div class="opt-box opt-${i} ${phase === 'REVEALED' ? (revealData.correctIndex === i ? 'opt-win' : 'opt-dim') : ''}">
+                  ${String.fromCharCode(65 + i)}. ${o}
+                </div>`).join('')}
+            </div>
+          `}`;
+      }
+
+      MiniappSDK.onInit(() => {});
+      MiniappSDK.ready(GAME_ID, 'stage');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "id": "khi-ly-tuong-charles-balloon",
+  "name": "Khinh Khí Cầu Nhiệt Động (Charles & Đẳng Tích)",
+  "version": "1.0.0",
+  "description": "Đua khinh khí cầu qua các bài toán Định luật Charles (V/T = const) và quá trình đẳng tích (p/T = const).",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}

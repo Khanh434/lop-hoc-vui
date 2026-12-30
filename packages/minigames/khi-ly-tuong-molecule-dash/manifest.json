@@ -1,0 +1,14 @@
+{
+  "id": "khi-ly-tuong-molecule-dash",
+  "name": "Đấu Trường Phân Tử (Động Học Chất Khí)",
+  "version": "1.0.0",
+  "description": "Phản xạ nhanh Đúng/Sai và Dự đoán tỉ lệ biến thiên về mô hình động học phân tử, động năng trung bình và áp suất chất khí.",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}

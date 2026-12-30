@@ -1,0 +1,14 @@
+{
+  "id": "khi-ly-tuong-graph-hunter",
+  "name": "Thợ Săn Đồ Thị Khí Lý Tưởng",
+  "version": "1.0.0",
+  "description": "Đọc và chuyển đổi đồ thị các đẳng quá trình trên các hệ tọa độ (p,V), (p,T), (V,T).",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}
