@@ -11,7 +11,12 @@ if (fs.existsSync(resDir)) {
 fs.mkdirSync(resDir, { recursive: true });
 
 // 1. Copy node.exe (includes built-in node:sqlite!)
-fs.copyFileSync(process.execPath, path.join(resDir, 'node.exe'));
+const nodeBin = process.env.LAN_QUIZ_NODE_BIN || process.execPath;
+if (!fs.existsSync(nodeBin)) {
+  throw new Error(`Node binary not found: ${nodeBin}`);
+}
+console.log(`[prepare-bundle] Bundling Node runtime: ${nodeBin}`);
+fs.copyFileSync(nodeBin, path.join(resDir, 'node.exe'));
 
 // 2. Bundle server into a single self-contained CJS file using esbuild
 fs.mkdirSync(path.join(resDir, 'server/dist'), { recursive: true });
@@ -20,7 +25,7 @@ const serverEntry = path.join(rootDir, 'apps/server/src/index.ts');
 const serverOut = path.join(resDir, 'server/dist/index.js');
 
 execSync(
-  `"${esbuildBin}" "${serverEntry}" --bundle --platform=node --target=node24 --outfile="${serverOut}"`,
+  `"${esbuildBin}" "${serverEntry}" --bundle --platform=node --target=node22 --outfile="${serverOut}"`,
   { stdio: 'inherit', cwd: rootDir }
 );
 

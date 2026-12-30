@@ -16,6 +16,8 @@
     "tauri:dev": "npm --prefix apps/desktop run tauri dev",
     "build:exe": "npm --prefix apps/desktop run tauri build -- --no-bundle",
     "build:installer": "npm --prefix apps/desktop run tauri build",
+    "build:exe:x32": "npm --prefix apps/desktop run tauri build -- --target i686-pc-windows-msvc --no-bundle",
+    "build:installer:x32": "npm --prefix apps/desktop run tauri build -- --target i686-pc-windows-msvc",
     "test": "npm run test --workspace=apps/server"
   },
   "devDependencies": {

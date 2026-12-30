@@ -166,11 +166,11 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
                   onRefreshNetwork();
                   onOpenQr();
                 }}
-                disabled={!isSessionActive || !lanEnabled}
+                disabled={!lanEnabled}
                 title={
-                  !isSessionActive
-                    ? 'Chỉ khả dụng khi Phòng Thi đang hoạt động'
-                    : 'Mở mã QR tham gia phiên'
+                  !lanEnabled
+                    ? 'Máy chủ LAN đang tắt'
+                    : 'Mở mã QR tham gia'
                 }
                 style={{
                   display: 'inline-flex',
@@ -180,8 +180,8 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
                   padding: '0 13px 0 11px',
                   border: 'none',
                   background: 'transparent',
-                  cursor: !isSessionActive || !lanEnabled ? 'not-allowed' : 'pointer',
-                  opacity: !isSessionActive || !lanEnabled ? 0.4 : 1,
+                  cursor: !lanEnabled ? 'not-allowed' : 'pointer',
+                  opacity: !lanEnabled ? 0.4 : 1,
                   color: 'var(--vd-ink)',
                 }}
               >
