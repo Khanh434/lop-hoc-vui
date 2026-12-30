@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cài đặt — Trắc nghiệm 4 lựa chọn</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 12px; }
+      .layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+      .set-item { padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); cursor: pointer; background: #fff; }
+      .set-item.active { border: 2px solid var(--brand-primary); background: #eff6ff; }
+      .q-card { padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background: #fff; margin-bottom: 10px; }
+      .q-warn { border-color: var(--status-pending); background: #fffbeb; }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <div class="lq-card">
+        <h3 style="margin-top:0">Bộ câu hỏi</h3>
+        <div style="display:flex; gap:6px; margin-bottom:12px;">
+          <input id="new-set-title" placeholder="Tên bộ câu hỏi mới..." style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-subtle);" />
+          <button class="lq-btn lq-btn-primary" onclick="createEmptySet()">+ Tạo</button>
+        </div>
+        <div id="sets-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+
+      <div class="lq-card">
+        <div id="editor-area">Chọn một bộ câu hỏi bên trái hoặc nhập file Word (.docx) bên dưới.</div>
+        <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
+        <h4 style="margin-top:0">Nhập câu hỏi từ Word (.docx)</h4>
+        <p style="font-size:13px; color:var(--text-secondary);">
+          Quy ước: <code>Câu 1:</code>, 4 đáp án <code>A. B. C. D.</code>, đáp án đúng được <strong>in đậm</strong> hoặc <u>gạch chân</u>.
+        </p>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <input type="file" id="docx-input" accept=".docx" />
+          <span id="import-status" style="font-size:13px; color:var(--brand-primary);"></span>
+        </div>
+        <div id="import-preview" style="margin-top:12px;"></div>
+      </div>
+    </div>
+
+    <script>
+      let serverBase = '';
+      let sets = [];
+      let activeSetId = null;
+      let questions = [];
+      let importCandidates = [];
+
+      async function initDb() {
+        await MiniappSDK.sql.exec(`
+          CREATE TABLE IF NOT EXISTS quiz_sets (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            default_duration_sec INTEGER NOT NULL DEFAULT 20,
+            default_points INTEGER NOT NULL DEFAULT 100,
+            reveal_duration_sec INTEGER NOT NULL DEFAULT 4,
+            created_at TEXT NOT NULL
+          )
+        `);
+        try {
+          await MiniappSDK.sql.exec('ALTER TABLE quiz_sets ADD COLUMN reveal_duration_sec INTEGER NOT NULL DEFAULT 4');
+        } catch (e) {}
+        await MiniappSDK.sql.exec(`
+          CREATE TABLE IF NOT EXISTS quiz_questions (
+            id TEXT PRIMARY KEY,
+            set_id TEXT NOT NULL,
+            order_index INTEGER NOT NULL,
+            prompt TEXT NOT NULL,
+            options_json TEXT NOT NULL,
+            correct_index INTEGER NOT NULL
+          )
+        `);
+        await loadSets();
+      }
+
+      async function loadSets() {
+        sets = await MiniappSDK.sql.query('SELECT * FROM quiz_sets ORDER BY created_at DESC');
+        renderSets();
+        if (activeSetId) {
+          await selectSet(activeSetId);
+        } else if (sets.length > 0) {
+          await selectSet(sets[0].id);
+        } else {
+          renderEditor();
+        }
+      }
+
+      async function selectSet(id) {
+        activeSetId = id;
+        questions = await MiniappSDK.sql.query(
+          'SELECT * FROM quiz_questions WHERE set_id = ? ORDER BY order_index ASC',
+          [id]
+        );
+        renderSets();
+        renderEditor();
+      }
+
+      function renderSets() {
+        const el = document.getElementById('sets-list');
+        el.innerHTML = sets.map(s => `
+          <div class="set-item ${s.id === activeSetId ? 'active' : ''}" onclick="selectSet('${s.id}')">
+            <div style="font-weight:600;">${escapeHtml(s.title)}</div>
+            <div style="font-size:12px; color:var(--text-secondary);">
+              ${s.default_duration_sec}s • ${s.default_points} điểm
+            </div>
+          </div>
+        `).join('') || '<div style="font-size:13px; color:var(--text-secondary);">Chưa có bộ câu hỏi nào.</div>';
+      }
+
+      function renderEditor() {
+        const el = document.getElementById('editor-area');
+        const currentSet = sets.find(s => s.id === activeSetId);
+        if (!currentSet) {
+          el.innerHTML = '<div style="color:var(--text-secondary);">Chưa chọn bộ câu hỏi.</div>';
+          return;
+        }
+        el.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 style="margin:0;">${escapeHtml(currentSet.title)} (${questions.length} câu)</h3>
+              <div style="font-size:13px; color:var(--text-secondary); margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span>Thời gian/câu: <input type="number" id="cfg-dur" value="${currentSet.default_duration_sec}" style="width:55px;" />s</span>
+                <span>Điểm/câu: <input type="number" id="cfg-pts" value="${currentSet.default_points}" style="width:65px;" /></span>
+                <span>Chờ xem đáp án: <input type="number" id="cfg-rev" value="${currentSet.reveal_duration_sec ?? 4}" style="width:50px;" />s</span>
+                <button class="lq-btn lq-btn-secondary" style="min-height:28px; padding:2px 10px; font-size:12px;" onclick="saveSetConfig('${currentSet.id}')">Lưu cấu hình</button>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="lq-btn lq-btn-primary" style="min-height:32px; font-size:13px;" onclick="addManualQuestion()">+ Thêm câu hỏi</button>
+              <button class="lq-btn lq-btn-danger" style="min-height:32px; font-size:13px;" onclick="deleteSet('${currentSet.id}')">Xóa bộ</button>
+            </div>
+          </div>
+          <div style="max-height:320px; overflow-y:auto;">
+            ${questions.map((q, idx) => {
+              const opts = JSON.parse(q.options_json);
+              return `
+                <div class="q-card">
+                  <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+                    <strong>Câu ${idx + 1}:</strong>
+                    <input value="${escapeHtml(q.prompt)}" onchange="updateQ('${q.id}', 'prompt', this.value)" style="flex:1; padding:4px;" />
+                    <button class="lq-btn lq-btn-secondary" style="min-height:26px; padding:2px 8px; font-size:11px;" onclick="deleteQ('${q.id}')">Xóa</button>
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:13px;">
+                    ${opts.map((o, oi) => `
+                      <label style="display:flex; align-items:center; gap:4px;">
+                        <input type="radio" name="ans-${q.id}" ${q.correct_index === oi ? 'checked' : ''} onchange="updateQ('${q.id}', 'correct_index', ${oi})" />
+                        <strong>${String.fromCharCode(65 + oi)}.</strong>
+                        <input value="${escapeHtml(o)}" onchange="updateQOpt('${q.id}', ${oi}, this.value)" style="flex:1; padding:3px;" />
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      async function createEmptySet() {
+        const input = document.getElementById('new-set-title');
+        const title = (input.value || '').trim();
+        if (!title) { input.focus(); return; }
+        const id = 'set_' + Date.now();
+        await MiniappSDK.sql.exec(
+          'INSERT INTO quiz_sets (id, title, default_duration_sec, default_points, reveal_duration_sec, created_at) VALUES (?, ?, 20, 100, 4, ?)',
+          [id, title, new Date().toISOString()]
+        );
+        input.value = '';
+        activeSetId = id;
+        await loadSets();
+      }
+
+      async function saveSetConfig(id) {
+        const dur = Number(document.getElementById('cfg-dur').value) || 20;
+        const pts = Number(document.getElementById('cfg-pts').value) || 100;
+        const rev = Number(document.getElementById('cfg-rev').value) || 4;
+        await MiniappSDK.sql.exec(
+          'UPDATE quiz_sets SET default_duration_sec = ?, default_points = ?, reveal_duration_sec = ? WHERE id = ?',
+          [dur, pts, rev, id]
+        );
+        await loadSets();
+      }
+
+      async function deleteSet(id) {
+        await MiniappSDK.sql.exec('DELETE FROM quiz_questions WHERE set_id = ?', [id]);
+        await MiniappSDK.sql.exec('DELETE FROM quiz_sets WHERE id = ?', [id]);
+        activeSetId = null;
+        await loadSets();
+      }
+
+      async function addManualQuestion() {
+        if (!activeSetId) return;
+        await MiniappSDK.sql.exec(
+          'INSERT INTO quiz_questions (id, set_id, order_index, prompt, options_json, correct_index) VALUES (?, ?, ?, ?, ?, ?)',
+          ['q_' + Date.now(), activeSetId, questions.length, 'Câu hỏi mới...', JSON.stringify(['Đáp án A', 'Đáp án B', 'Đáp án C', 'Đáp án D']), 0]
+        );
+        await selectSet(activeSetId);
+      }
+
+      async function updateQ(qId, field, value) {
+        await MiniappSDK.sql.exec(`UPDATE quiz_questions SET ${field} = ? WHERE id = ?`, [value, qId]);
+        await selectSet(activeSetId);
+      }
+
+      async function updateQOpt(qId, optIdx, value) {
+        const q = questions.find(x => x.id === qId);
+        if (!q) return;
+        const opts = JSON.parse(q.options_json);
+        opts[optIdx] = value;
+        await MiniappSDK.sql.exec('UPDATE quiz_questions SET options_json = ? WHERE id = ?', [JSON.stringify(opts), qId]);
+      }
+
+      async function deleteQ(qId) {
+        await MiniappSDK.sql.exec('DELETE FROM quiz_questions WHERE id = ?', [qId]);
+        await selectSet(activeSetId);
+      }
+
+      document.getElementById('docx-input').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        document.getElementById('import-status').textContent = 'Đang phân tích file Word...';
+        const fd = new FormData();
+        fd.append('file', file);
+        try {
+          const res = await fetch(`${serverBase}/api/miniapp/quiz-4-options/docx-parse`, { method: 'POST', body: fd });
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error || 'Lỗi đọc file');
+          importCandidates = body.candidates || [];
+          document.getElementById('import-status').textContent = `Đã đọc ${importCandidates.length} câu hỏi.`;
+          renderImportPreview(file.name.replace(/\.docx$/i, ''));
+        } catch (err) {
+          document.getElementById('import-status').textContent = err.message;
+        }
+      });
+
+      function renderImportPreview(defaultTitle) {
+        const el = document.getElementById('import-preview');
+        if (importCandidates.length === 0) { el.innerHTML = ''; return; }
+        el.innerHTML = `
+          <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input id="import-title" value="${escapeHtml(defaultTitle)}" style="flex:1; padding:8px;" placeholder="Tên bộ câu hỏi..." />
+            <button class="lq-btn lq-btn-success" onclick="saveImported()">Lưu thành bộ mới (${importCandidates.length} câu)</button>
+          </div>
+          ${importCandidates.map((c, i) => `
+            <div class="q-card ${c.warnings.length ? 'q-warn' : ''}">
+              <div><strong>Câu ${i + 1}:</strong> ${escapeHtml(c.prompt)}</div>
+              <div style="font-size:12px; margin-top:4px;">
+                ${c.options.map((o, oi) => `<span style="margin-right:10px; ${c.correct_index === oi ? 'font-weight:700; color:var(--status-live);' : ''}">${String.fromCharCode(65+oi)}. ${escapeHtml(o)}</span>`).join('')}
+              </div>
+              ${c.warnings.length ? `<div style="font-size:12px; color:var(--status-pending);">Cảnh báo: ${c.warnings.join(' ')}</div>` : ''}
+            </div>
+          `).join('')}
+        `;
+      }
+
+      async function saveImported() {
+        const title = document.getElementById('import-title').value.trim() || 'Bộ câu hỏi Word';
+        const setId = 'set_' + Date.now();
+        await MiniappSDK.sql.exec(
+          'INSERT INTO quiz_sets (id, title, default_duration_sec, default_points, created_at) VALUES (?, ?, 20, 100, ?)',
+          [setId, title, new Date().toISOString()]
+        );
+        for (let i = 0; i < importCandidates.length; i++) {
+          const c = importCandidates[i];
+          await MiniappSDK.sql.exec(
+            'INSERT INTO quiz_questions (id, set_id, order_index, prompt, options_json, correct_index) VALUES (?, ?, ?, ?, ?, ?)',
+            ['q_' + Date.now() + '_' + i, setId, i, c.prompt, JSON.stringify(c.options), c.correct_index ?? 0]
+          );
+        }
+        importCandidates = [];
+        document.getElementById('import-preview').innerHTML = '';
+        document.getElementById('import-status').textContent = 'Đã lưu thành công!';
+        activeSetId = setId;
+        await loadSets();
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      MiniappSDK.onInit((ctx) => {
+        serverBase = ctx.serverBase || '';
+        initDb();
+      });
+      MiniappSDK.ready('quiz-4-options', 'settings');
+    </script>
+  </body>
+</html>

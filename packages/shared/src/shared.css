@@ -1,0 +1,149 @@
+:root {
+  /* 60-30-10 Neutrals & Surfaces */
+  --bg-teacher: #f4f6f8;
+  --surface-teacher: #ffffff;
+  --surface-subtle: #eef1f5;
+  --border-subtle: #dce2e8;
+  --text-primary: #17202a;
+  --text-secondary: #516072;
+
+  /* Stage / TV High-Contrast Palette */
+  --bg-stage: #0f172a;
+  --surface-stage: #1e293b;
+  --text-stage: #f8fafc;
+
+  /* Student / Game Vibrant Accents */
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-accent: #f59e0b;
+
+  /* Option Colors (A, B, C, D) */
+  --opt-a: #ef4444;
+  --opt-b: #3b82f6;
+  --opt-c: #f59e0b;
+  --opt-d: #10b981;
+
+  /* Semantic Status Colors */
+  --status-live: #16a34a;
+  --status-live-bg: #dcfce7;
+  --status-pending: #d97706;
+  --status-pending-bg: #fef3c7;
+  --status-offline: #64748b;
+  --status-offline-bg: #e2e8f0;
+  --status-incident: #dc2626;
+  --status-incident-bg: #fee2e2;
+
+  /* Typography & Radii */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background-color: var(--bg-teacher);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lq-card {
+  background: var(--surface-teacher);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+}
+
+.lq-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+}
+
+.lq-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.lq-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lq-btn-primary {
+  background: var(--brand-primary);
+  color: #fff;
+}
+
+.lq-btn-primary:hover:not(:disabled) {
+  background: var(--brand-primary-hover);
+}
+
+.lq-btn-secondary {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.lq-btn-danger {
+  background: var(--status-incident);
+  color: #fff;
+}
+
+.lq-btn-success {
+  background: var(--status-live);
+  color: #fff;
+}
+
+.lq-btn-touch {
+  min-height: 56px;
+  font-size: 1.125rem;
+  border-radius: var(--radius-md);
+}
+
+.lq-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lq-badge-live {
+  background: var(--status-live-bg);
+  color: var(--status-live);
+}
+
+.lq-badge-pending {
+  background: var(--status-pending-bg);
+  color: var(--status-pending);
+}
+
+.lq-badge-offline {
+  background: var(--status-offline-bg);
+  color: var(--status-offline);
+}
+
+.lq-badge-incident {
+  background: var(--status-incident-bg);
+  color: var(--status-incident);
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Player — Trắc nghiệm 4 lựa chọn</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 8px; height: 100vh; display: flex; flex-direction: column; gap: 12px; }
+      .opt-btn {
+        min-height: 68px; border: 3px solid transparent; border-radius: 12px;
+        color: #fff; font-size: 1.1rem; font-weight: 700; padding: 12px 16px;
+        display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left;
+      }
+      .opt-0 { background: var(--opt-a); }
+      .opt-1 { background: var(--opt-b); }
+      .opt-2 { background: var(--opt-c); color: #111827; }
+      .opt-3 { background: var(--opt-d); }
+      .opt-selected { border-color: #111827; box-shadow: 0 0 0 4px rgba(37,99,235,0.35); }
+      .opt-correct { box-shadow: 0 0 0 5px #16a34a; }
+      .opt-dim { opacity: 0.4; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+      <div class="lq-card" style="text-align:center;">Đang chờ giáo viên bắt đầu câu hỏi...</div>
+    </div>
+
+    <script>
+      let roundData = null;
+      let phase = 'WAITING'; // WAITING | ACTIVE | LOCKED | REVEALED
+      let selected = null;
+      let correctIndex = null;
+      let timerId = null;
+
+      MiniappSDK.net.on('QUIZ_ROUND_START', (data) => {
+        roundData = data;
+        phase = 'ACTIVE';
+        selected = null;
+        correctIndex = null;
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('p-timer');
+          if (el && roundData) {
+            el.textContent = Math.max(0, Math.ceil((roundData.endsAt - Date.now()) / 1000)) + 's';
+          }
+        }, 250);
+        render();
+      });
+
+      MiniappSDK.net.on('QUIZ_ROUND_LOCK', () => {
+        if (timerId) clearInterval(timerId);
+        phase = 'LOCKED';
+        render();
+      });
+
+      MiniappSDK.net.on('QUIZ_ROUND_REVEAL', (data) => {
+        if (timerId) clearInterval(timerId);
+        phase = 'REVEALED';
+        correctIndex = data.correctIndex;
+        MiniappSDK.sound.play(selected === correctIndex ? 'correct' : 'wrong');
+        render();
+      });
+
+      function choose(idx) {
+        if (phase !== 'ACTIVE' || selected !== null) return;
+        selected = idx;
+        MiniappSDK.sound.play('select');
+        MiniappSDK.net.sendToTeacher('QUIZ_SUBMIT', { answer: idx });
+        render();
+      }
+
+      function render() {
+        const app = document.getElementById('app');
+        if (!roundData || phase === 'WAITING') {
+          app.innerHTML = '<div class="lq-card" style="text-align:center; margin:auto;">Sẵn sàng! Chờ giáo viên mở câu hỏi...</div>';
+          return;
+        }
+
+        const rem = phase === 'ACTIVE' ? Math.max(0, Math.ceil((roundData.endsAt - Date.now()) / 1000)) : 0;
+        let banner = '';
+        if (phase === 'ACTIVE' && selected !== null) {
+          banner = `<div class="lq-badge lq-badge-live" style="justify-content:center; padding:8px; font-size:14px;">Đã chọn ${String.fromCharCode(65+selected)}! Chờ hết giờ...</div>`;
+        } else if (phase === 'LOCKED') {
+          banner = `<div class="lq-badge lq-badge-pending" style="justify-content:center; padding:8px; font-size:14px;">Đã hết giờ! Chờ công bố đáp án...</div>`;
+        } else if (phase === 'REVEALED') {
+          const ok = selected === correctIndex;
+          banner = `<div class="lq-badge ${ok ? 'lq-badge-live' : 'lq-badge-incident'}" style="justify-content:center; padding:8px; font-size:15px;">${ok ? 'Chính xác!' : `Đáp án đúng là ${String.fromCharCode(65+correctIndex)}`}</div>`;
+        }
+
+        app.innerHTML = `
+          <div class="lq-card" style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Câu ${roundData.roundIndex + 1}/${roundData.total}</strong>
+            ${phase === 'ACTIVE' ? `<strong id="p-timer" style="color:var(--brand-primary); font-size:18px;">${rem}s</strong>` : ''}
+          </div>
+          <div class="lq-card" style="font-size:17px; font-weight:700;">${escapeHtml(roundData.prompt)}</div>
+          ${banner}
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${roundData.options.map((o, i) => {
+              const cls = ['opt-btn', 'opt-' + i];
+              if (selected === i) cls.push('opt-selected');
+              if (phase === 'REVEALED') {
+                if (i === correctIndex) cls.push('opt-correct');
+                else cls.push('opt-dim');
+              }
+              return `<button class="${cls.join(' ')}" onclick="choose(${i})" ${phase !== 'ACTIVE' || selected !== null ? 'disabled' : ''}>
+                <span style="background:rgba(0,0,0,0.2); padding:4px 10px; border-radius:6px;">${String.fromCharCode(65+i)}</span>
+                <span>${escapeHtml(o)}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      MiniappSDK.ready('quiz-4-options', 'player');
+    </script>
+  </body>
+</html>

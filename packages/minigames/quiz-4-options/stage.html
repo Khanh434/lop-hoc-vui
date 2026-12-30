@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stage — Trắc nghiệm 4 lựa chọn</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; color: var(--text-stage); padding: 16px; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+      .stage-q { background: rgba(255,255,255,0.08); padding: 24px; border-radius: 16px; font-size: 2rem; font-weight: 800; text-align: center; }
+      .stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; }
+      .stage-opt { border-radius: 12px; padding: 20px; font-size: 1.5rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 14px; }
+      .opt-0 { background: var(--opt-a); }
+      .opt-1 { background: var(--opt-b); }
+      .opt-2 { background: var(--opt-c); color: #111827; }
+      .opt-3 { background: var(--opt-d); }
+      .opt-correct { box-shadow: 0 0 0 6px #16a34a; }
+      .opt-dim { opacity: 0.3; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:16px; flex:1;">
+      <div class="stage-q">Sẵn sàng! Chờ giáo viên mở câu hỏi...</div>
+    </div>
+
+    <script>
+      let roundData = null;
+      let phase = 'WAITING';
+      let correctIndex = null;
+      let submittedCount = 0;
+      let timerId = null;
+
+      let lastTickSec = -1;
+
+      MiniappSDK.net.on('QUIZ_ROUND_START', (data) => {
+        roundData = data;
+        phase = 'ACTIVE';
+        correctIndex = null;
+        submittedCount = 0;
+        lastTickSec = -1;
+        MiniappSDK.sound.play('round-start');
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(() => {
+          const el = document.getElementById('s-timer');
+          if (el && roundData) {
+            const rem = Math.max(0, Math.ceil((roundData.endsAt - Date.now()) / 1000));
+            el.textContent = rem + 's';
+            if (rem > 0 && rem <= 5 && rem !== lastTickSec) {
+              lastTickSec = rem;
+              MiniappSDK.sound.play('tick');
+            }
+          }
+        }, 250);
+        render();
+      });
+
+      MiniappSDK.net.on('QUIZ_PROGRESS', (data) => {
+        submittedCount = data.submittedCount || 0;
+        const el = document.getElementById('s-sub');
+        if (el) el.textContent = submittedCount;
+      });
+
+      MiniappSDK.net.on('QUIZ_ROUND_LOCK', () => {
+        if (timerId) clearInterval(timerId);
+        phase = 'LOCKED';
+        render();
+      });
+
+      MiniappSDK.net.on('QUIZ_ROUND_REVEAL', (data) => {
+        if (timerId) clearInterval(timerId);
+        phase = 'REVEALED';
+        correctIndex = data.correctIndex;
+        MiniappSDK.sound.play('correct');
+        render();
+      });
+
+      function render() {
+        const app = document.getElementById('app');
+        if (!roundData) return;
+        const rem = phase === 'ACTIVE' ? Math.max(0, Math.ceil((roundData.endsAt - Date.now()) / 1000)) : 0;
+
+        app.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:20px; font-weight:700;">
+            <span>Câu ${roundData.roundIndex + 1} / ${roundData.total}</span>
+            <span>Đã nộp: <strong id="s-sub">${submittedCount}</strong></span>
+            ${phase === 'ACTIVE' ? `<span id="s-timer" style="background:var(--brand-primary); padding:6px 20px; border-radius:12px; font-size:28px;">${rem}s</span>` : ''}
+          </div>
+          <div class="stage-q">${escapeHtml(roundData.prompt)}</div>
+          <div class="stage-grid">
+            ${roundData.options.map((o, i) => {
+              const cls = ['stage-opt', 'opt-' + i];
+              if (phase === 'REVEALED') {
+                if (i === correctIndex) cls.push('opt-correct');
+                else cls.push('opt-dim');
+              }
+              return `<div class="${cls.join(' ')}">
+                <span style="background:rgba(0,0,0,0.25); padding:6px 14px; border-radius:8px;">${String.fromCharCode(65+i)}</span>
+                <span>${escapeHtml(o)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      MiniappSDK.ready('quiz-4-options', 'stage');
+    </script>
+  </body>
+</html>

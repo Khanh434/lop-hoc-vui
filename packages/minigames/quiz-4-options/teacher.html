@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teacher — Trắc nghiệm 4 lựa chọn</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <script src="/sound-engine.js"></script>
+    <script src="/miniapp-sdk.js"></script>
+    <style>
+      body { background: transparent; padding: 10px; display: flex; flex-direction: column; gap: 12px; height: 100vh; }
+      .opt-preview { padding: 10px 14px; border-radius: 8px; color: #fff; font-weight: 600; display: flex; justify-content: space-between; }
+      .opt-0 { background: var(--opt-a); }
+      .opt-1 { background: var(--opt-b); }
+      .opt-2 { background: var(--opt-c); color: #111827; }
+      .opt-3 { background: var(--opt-d); }
+      .opt-correct { outline: 4px solid #16a34a; }
+    </style>
+  </head>
+  <body>
+    <div id="app" style="display:flex; flex-direction:column; gap:12px; flex:1;"></div>
+
+    <script>
+      let sets = [];
+      let activeSet = null;
+      let questions = [];
+      let qIdx = -1;
+      let phase = 'PICK_SET'; // PICK_SET | ACTIVE | REVEALED | FINISHED
+      let endsAt = 0;
+      let timerId = null;
+      let autoAdvanceTimeout = null;
+      let isPaused = false;
+      let onlineCount = 0;
+      let submissions = new Map();
+
+      async function loadSets() {
+        try {
+          await MiniappSDK.sql.exec(`
+            CREATE TABLE IF NOT EXISTS quiz_sets (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              default_duration_sec INTEGER NOT NULL DEFAULT 20,
+              default_points INTEGER NOT NULL DEFAULT 100,
+              reveal_duration_sec INTEGER NOT NULL DEFAULT 4,
+              created_at TEXT NOT NULL
+            )
+          `);
+          await MiniappSDK.sql.exec(`
+            CREATE TABLE IF NOT EXISTS quiz_questions (
+              id TEXT PRIMARY KEY,
+              set_id TEXT NOT NULL,
+              order_index INTEGER NOT NULL,
+              prompt TEXT NOT NULL,
+              options_json TEXT NOT NULL,
+              correct_index INTEGER NOT NULL
+            )
+          `);
+          sets = await MiniappSDK.sql.query('SELECT * FROM quiz_sets ORDER BY created_at DESC');
+        } catch (e) {
+          sets = [];
+        }
+        render();
+      }
+
+      async function startSet(setId) {
+        activeSet = sets.find(s => s.id === setId);
+        questions = await MiniappSDK.sql.query(
+          'SELECT * FROM quiz_questions WHERE set_id = ? ORDER BY order_index ASC',
+          [setId]
+        );
+        qIdx = -1;
+        isPaused = false;
+        if (questions.length > 0) {
+          startQuestion(0);
+        } else {
+          phase = 'FINISHED';
+          render();
+        }
+      }
+
+      function clearTimers() {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        if (autoAdvanceTimeout) { clearTimeout(autoAdvanceTimeout); autoAdvanceTimeout = null; }
+      }
+
+      function startQuestion(index) {
+        clearTimers();
+        if (index >= questions.length) {
+          phase = 'FINISHED';
+          render();
+          return;
+        }
+        qIdx = index;
+        phase = 'ACTIVE';
+        submissions.clear();
+
+        const q = questions[qIdx];
+        const dur = activeSet.default_duration_sec || 20;
+        endsAt = Date.now() + dur * 1000;
+
+        MiniappSDK.net.broadcast('QUIZ_ROUND_START', {
+          roundIndex: qIdx,
+          total: questions.length,
+          prompt: q.prompt,
+          options: JSON.parse(q.options_json),
+          endsAt,
+          durationSec: dur,
+        });
+
+        timerId = setInterval(() => {
+          if (isPaused) return;
+          const rem = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+          const timerEl = document.getElementById('timer-val');
+          if (timerEl) timerEl.textContent = rem + 's';
+          if (rem <= 0) {
+            revealQuestion();
+          }
+        }, 250);
+
+        render();
+      }
+
+      async function revealQuestion() {
+        if (phase !== 'ACTIVE') return;
+        clearTimers();
+        phase = 'REVEALED';
+        const q = questions[qIdx];
+        const pts = activeSet.default_points || 100;
+        const revealSec = activeSet.reveal_duration_sec ?? 4;
+
+        let correctCount = 0;
+        for (const [studentId, ans] of submissions.entries()) {
+          if (ans === q.correct_index) {
+            correctCount++;
+            await MiniappSDK.host.addPoints(studentId, pts, `Đúng câu ${qIdx + 1}`);
+            await MiniappSDK.host.setPlayerStatus(studentId, `Đúng (+${pts})`);
+          } else {
+            await MiniappSDK.host.setPlayerStatus(studentId, 'Sai');
+          }
+        }
+
+        const opts = JSON.parse(q.options_json);
+        const correctLetter = String.fromCharCode(65 + q.correct_index);
+        await MiniappSDK.host.writeHistoryLog(`Câu ${qIdx + 1}: ${q.prompt}`, {
+          html: `<div>Đáp án đúng: <strong>${correctLetter}. ${escapeHtml(opts[q.correct_index] || '')}</strong> • Trả lời đúng: <strong>${correctCount}/${submissions.size}</strong></div>`,
+        });
+
+        MiniappSDK.net.broadcast('QUIZ_ROUND_REVEAL', {
+          roundIndex: qIdx,
+          correctIndex: q.correct_index,
+          points: pts,
+        });
+
+        render();
+
+        if (!isPaused) {
+          autoAdvanceTimeout = setTimeout(() => {
+            if (!isPaused && phase === 'REVEALED') {
+              startQuestion(qIdx + 1);
+            }
+          }, revealSec * 1000);
+        }
+      }
+
+      function togglePause() {
+        isPaused = !isPaused;
+        if (!isPaused && phase === 'REVEALED') {
+          startQuestion(qIdx + 1);
+        } else {
+          render();
+        }
+      }
+
+      MiniappSDK.onParticipants((payload) => {
+        onlineCount = payload.onlineCount || 0;
+      });
+
+      MiniappSDK.net.on('QUIZ_SUBMIT', (data, fromStudentId) => {
+        if (phase !== 'ACTIVE' || !fromStudentId) return;
+        if (submissions.has(fromStudentId)) return;
+        submissions.set(fromStudentId, Number(data.answer));
+        MiniappSDK.host.setPlayerStatus(fromStudentId, 'Đã nộp');
+        MiniappSDK.net.sendToStage('QUIZ_PROGRESS', { submittedCount: submissions.size });
+
+        const countEl = document.getElementById('sub-count');
+        if (countEl) countEl.textContent = submissions.size;
+
+        // Auto-lock early when 100% online students have submitted
+        if (onlineCount > 0 && submissions.size >= onlineCount) {
+          revealQuestion();
+        }
+      });
+
+      function render() {
+        const app = document.getElementById('app');
+        if (phase === 'PICK_SET') {
+          app.innerHTML = `
+            <div class="lq-card">
+              <h3 style="margin-top:0">Chọn bộ câu hỏi (Tự động qua lượt)</h3>
+              ${sets.length === 0 ? '<p style="color:var(--text-secondary);">Chưa có bộ câu hỏi nào. Hãy vào mục Kho Minigame để nạp file Word (.docx).</p>' : ''}
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                ${sets.map(s => `
+                  <button class="lq-btn lq-btn-primary" style="justify-content:space-between;" onclick="startSet('${s.id}')">
+                    <span>${escapeHtml(s.title)}</span>
+                    <span>${s.default_duration_sec}s / câu • ${s.default_points} đ</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        if (phase === 'FINISHED') {
+          app.innerHTML = `
+            <div class="lq-card" style="text-align:center; padding:32px;">
+              <h2 style="margin-top:0">🎉 Đã hoàn thành toàn bộ câu hỏi!</h2>
+              <p style="color:var(--text-secondary);">Bảng xếp hạng cuối cùng đã được cập nhật lên Hệ thống & Lịch sử.</p>
+              <button class="lq-btn lq-btn-primary" onclick="phase='PICK_SET'; render();">Chọn bộ câu hỏi khác</button>
+            </div>
+          `;
+          return;
+        }
+
+        const q = qIdx >= 0 ? questions[qIdx] : null;
+        const opts = q ? JSON.parse(q.options_json) : [];
+        const rem = phase === 'ACTIVE' ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
+
+        app.innerHTML = `
+          <div class="lq-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <strong>${escapeHtml(activeSet.title)}</strong> •
+              ${q ? `Câu ${qIdx + 1}/${questions.length}` : ''} •
+              Đã nộp: <strong id="sub-count">${submissions.size}</strong>/${onlineCount}
+              ${phase === 'ACTIVE' ? ` • Còn <strong id="timer-val" style="color:var(--brand-primary); font-size:18px;">${rem}s</strong>` : ''}
+              ${phase === 'REVEALED' ? ` • <span class="lq-badge lq-badge-live">Đang hiện đáp án (${activeSet.reveal_duration_sec ?? 4}s tự chuyển câu)</span>` : ''}
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="lq-btn lq-btn-secondary" onclick="togglePause()">
+                ${isPaused ? '▶ Tiếp tục' : '⏸ Tạm dừng'}
+              </button>
+              ${phase === 'ACTIVE' ? `<button class="lq-btn lq-btn-primary" onclick="revealQuestion()">Qua nhanh →</button>` : ''}
+              ${phase === 'REVEALED' ? `<button class="lq-btn lq-btn-primary" onclick="startQuestion(${qIdx + 1})">Câu tiếp →</button>` : ''}
+            </div>
+          </div>
+
+          ${q ? `
+            <div class="lq-card" style="flex:1; display:flex; flex-direction:column; gap:12px;">
+              <div style="font-size:18px; font-weight:700;">${escapeHtml(q.prompt)}</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                ${opts.map((o, i) => `
+                  <div class="opt-preview opt-${i} ${q.correct_index === i ? 'opt-correct' : ''}">
+                    <span>${String.fromCharCode(65+i)}. ${escapeHtml(o)}</span>
+                    ${q.correct_index === i ? '<span>✓ Đúng</span>' : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      MiniappSDK.onInit((ctx) => {
+        onlineCount = (ctx.participants || []).filter(p => p.connectionStatus === 'ONLINE').length;
+        loadSets();
+      });
+      MiniappSDK.ready('quiz-4-options', 'teacher');
+    </script>
+  </body>
+</html>

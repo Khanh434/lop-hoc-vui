@@ -1,0 +1,14 @@
+{
+  "id": "quiz-4-options",
+  "name": "Trắc nghiệm 4 lựa chọn",
+  "version": "2.0.0",
+  "description": "Trắc nghiệm 4 đáp án A-B-C-D hỗ trợ nhập Word (.docx).",
+  "cover": "cover.svg",
+  "hasStage": true,
+  "entrypoints": {
+    "settings": "settings.html",
+    "teacher": "teacher.html",
+    "player": "player.html",
+    "stage": "stage.html"
+  }
+}

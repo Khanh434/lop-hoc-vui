@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trắc nghiệm 4 lựa chọn</title>
+    <link rel="stylesheet" href="/shared.css" />
+    <style>
+      html, body {
+        height: 100%;
+        margin: 0;
+        background: transparent;
+      }
+      .game-root {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 16px;
+        gap: 16px;
+      }
+      .stage-mode {
+        color: var(--text-stage);
+      }
+      .question-box {
+        background: var(--surface-teacher);
+        color: var(--text-primary);
+        border-radius: var(--radius-lg);
+        padding: 20px 24px;
+        font-size: 1.25rem;
+        font-weight: 700;
+        text-align: center;
+        box-shadow: var(--shadow-md);
+      }
+      .stage-mode .question-box {
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text-stage);
+        font-size: 2rem;
+        padding: 28px 32px;
+      }
+      .options-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        flex: 1;
+        max-height: 420px;
+      }
+      .player-mode .options-grid {
+        grid-template-columns: 1fr;
+        max-height: none;
+      }
+      .opt-btn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border: 3px solid transparent;
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        color: #fff;
+        font-size: 1.125rem;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+        transition: transform 0.1s ease, opacity 0.2s ease, border-color 0.2s ease;
+      }
+      .stage-mode .opt-btn {
+        font-size: 1.5rem;
+        padding: 20px 24px;
+        cursor: default;
+      }
+      .player-mode .opt-btn {
+        min-height: 72px;
+        font-size: 1.15rem;
+      }
+      .opt-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+      .opt-0 { background: var(--opt-a); }
+      .opt-1 { background: var(--opt-b); }
+      .opt-2 { background: var(--opt-c); color: #111827; }
+      .opt-3 { background: var(--opt-d); }
+      .opt-selected {
+        border-color: #111827;
+        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35);
+      }
+      .opt-dimmed {
+        opacity: 0.35;
+      }
+      .opt-correct {
+        border-color: #ffffff;
+        box-shadow: 0 0 0 5px #16a34a;
+      }
+      .opt-letter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.2);
+        color: #fff;
+        flex-shrink: 0;
+      }
+      .status-banner {
+        text-align: center;
+        padding: 12px 16px;
+        border-radius: var(--radius-md);
+        font-weight: 700;
+        font-size: 1.1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="game-root">
+      <div class="question-box">Đang chờ bắt đầu vòng chơi...</div>
+    </div>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const role = params.get('role') || 'player';
+      const appEl = document.getElementById('app');
+      appEl.classList.add(role + '-mode');
+
+      const state = {
+        sessionId: null,
+        selfStudentId: null,
+        roundId: null,
+        question: null,
+        phase: 'WAITING', // WAITING | ACTIVE | LOCKED | REVEALED | VOIDED
+        selectedAnswer: null,
+        correctIndex: null,
+        roundResults: null,
+      };
+
+      function postToHost(type, payload) {
+        window.parent.postMessage({ type, payload }, '*');
+      }
+
+      function render() {
+        if (state.phase === 'WAITING' || !state.question) {
+          appEl.innerHTML =
+            '<div class="question-box">Sẵn sàng! Chờ giáo viên bắt đầu câu hỏi...</div>';
+          return;
+        }
+
+        const q = state.question;
+        const letters = ['A', 'B', 'C', 'D'];
+        const isLocked = state.phase !== 'ACTIVE' || (role === 'player' && state.selectedAnswer !== null);
+
+        let bannerHtml = '';
+        if (state.phase === 'VOIDED') {
+          bannerHtml =
+            '<div class="status-banner" style="background: var(--status-incident-bg); color: var(--status-incident);">Vòng chơi này đã được giáo viên hủy (Void).</div>';
+        } else if (role === 'player' && state.phase === 'ACTIVE' && state.selectedAnswer !== null) {
+          bannerHtml =
+            '<div class="status-banner" style="background: var(--status-live-bg); color: var(--status-live);">Đã chọn đáp án ' +
+            letters[state.selectedAnswer] +
+            '. Chờ hết giờ...</div>';
+        } else if (state.phase === 'REVEALED' && role === 'player') {
+          const myRes = (state.roundResults || []).find((r) => r.studentId === state.selfStudentId);
+          if (myRes && myRes.isCorrect) {
+            bannerHtml =
+              '<div class="status-banner" style="background: var(--status-live-bg); color: var(--status-live);">Chính xác! +' +
+              myRes.deltaPoints +
+              ' điểm</div>';
+          } else {
+            bannerHtml =
+              '<div class="status-banner" style="background: var(--status-incident-bg); color: var(--status-incident);">Chưa chính xác! Đáp án đúng là ' +
+              letters[state.correctIndex] +
+              '</div>';
+          }
+        } else if (state.phase === 'LOCKED') {
+          bannerHtml =
+            '<div class="status-banner" style="background: var(--status-pending-bg); color: var(--status-pending);">Đã hết giờ! Chờ công bố đáp án...</div>';
+        }
+
+        const optionsHtml = q.options
+          .map((optText, idx) => {
+            const classes = ['opt-btn', 'opt-' + idx];
+            if (state.selectedAnswer === idx) classes.push('opt-selected');
+            if (state.phase === 'REVEALED' && state.correctIndex !== null) {
+              if (idx === state.correctIndex) classes.push('opt-correct');
+              else classes.push('opt-dimmed');
+            } else if (role === 'teacher' && q.correct_index === idx) {
+              classes.push('opt-correct');
+            }
+
+            return (
+              '<button class="' +
+              classes.join(' ') +
+              '" data-idx="' +
+              idx +
+              '" ' +
+              (isLocked || role !== 'player' ? 'disabled' : '') +
+              '>' +
+              '<span class="opt-letter">' +
+              letters[idx] +
+              '</span>' +
+              '<span>' +
+              escapeHtml(optText) +
+              '</span>' +
+              '</button>'
+            );
+          })
+          .join('');
+
+        appEl.innerHTML =
+          '<div class="question-box">' +
+          escapeHtml(q.prompt) +
+          '</div>' +
+          bannerHtml +
+          '<div class="options-grid">' +
+          optionsHtml +
+          '</div>';
+
+        if (role === 'player' && !isLocked) {
+          appEl.querySelectorAll('.opt-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const idx = Number(btn.getAttribute('data-idx'));
+              state.selectedAnswer = idx;
+              postToHost('PLAYER_SUBMIT', {
+                roundId: state.roundId,
+                answer: idx,
+              });
+              render();
+            });
+          });
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      window.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object') return;
+
+        if (msg.type === 'GAME_INIT') {
+          state.sessionId = msg.payload.sessionId;
+          state.selfStudentId = msg.payload.selfStudentId || null;
+          render();
+        } else if (msg.type === 'ROUND_START') {
+          state.roundId = msg.payload.roundId;
+          state.question = msg.payload.question || null;
+          state.phase = 'ACTIVE';
+          state.selectedAnswer =
+            msg.payload.existingSubmission !== undefined
+              ? Number(msg.payload.existingSubmission)
+              : null;
+          state.correctIndex = null;
+          state.roundResults = null;
+          render();
+        } else if (msg.type === 'ROUND_END') {
+          if (msg.payload.reason === 'VOIDED') {
+            state.phase = 'VOIDED';
+          } else if (msg.payload.correctIndex !== undefined) {
+            state.phase = 'REVEALED';
+            state.correctIndex = msg.payload.correctIndex;
+            state.roundResults = msg.payload.roundResults || [];
+          } else {
+            state.phase = 'LOCKED';
+          }
+          render();
+        }
+      });
+
+      postToHost('MINIGAME_READY', { gameId: 'quiz-4-options', role });
+      render();
+    </script>
+  </body>
+</html>
