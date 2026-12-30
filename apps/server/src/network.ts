@@ -19,6 +19,13 @@ const VIRTUAL_ADAPTER_PATTERNS = [
   /zerotier/i,
   /nordlynx/i,
   /wireguard/i,
+  /radmin/i,
+  /hamachi/i,
+  /cloudflare/i,
+  /warp/i,
+  /bluetooth/i,
+  /wi-?fi direct/i,
+  /tap-?windows/i,
   /loopback/i,
 ];
 

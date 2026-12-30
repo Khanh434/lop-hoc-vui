@@ -340,24 +340,125 @@ export async function createAppServer(
         platform: process.platform,
         port: actualPort,
         status: 'UNKNOWN',
+        blockedLikely: false,
         message: 'Chỉ hỗ trợ kiểm tra Windows Firewall trên hệ điều hành Windows.',
       });
       return;
     }
 
+    const psScript = [
+      `$prof = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.IPv4Connectivity -ne 'Disconnected' })`,
+      `$isPublic = ($prof | Where-Object { $_.NetworkCategory -eq 'Public' }).Count -gt 0`,
+      `$cat = if ($isPublic) { 'Public' } elseif ($prof.Count -gt 0) { [string]$prof[0].NetworkCategory } else { 'Unknown' }`,
+      `$portFilter = Get-NetFirewallPortFilter -Protocol TCP -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -eq '${actualPort}' }`,
+      `$portRules = @($portFilter | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })`,
+      `$hasPortAllow = ($portRules | Where-Object { $_.Action -eq 'Allow' -and ($_.Profile -eq 'Any' -or ($_.Profile -match $cat)) }).Count -gt 0`,
+      `$nodeRules = @(Get-NetFirewallApplicationFilter -Program '*node.exe' -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })`,
+      `$hasNodeBlock = ($nodeRules | Where-Object { $_.Action -eq 'Block' -and ($_.Profile -eq 'Any' -or ($_.Profile -match $cat)) }).Count -gt 0`,
+      `$hasNodeAllow = ($nodeRules | Where-Object { $_.Action -eq 'Allow' -and ($_.Profile -eq 'Any' -or ($_.Profile -match $cat)) }).Count -gt 0`,
+      `[PSCustomObject]@{ networkCategory=$cat; hasPortAllow=$hasPortAllow; hasNodeAllow=$hasNodeAllow; hasNodeBlock=$hasNodeBlock } | ConvertTo-Json -Compress`,
+    ].join('; ');
+
     exec(
-      `netsh advfirewall firewall show rule name=all | findstr /I "LANQuiz ${actualPort}"`,
+      `powershell -NoProfile -NonInteractive -Command "${psScript.replace(/"/g, '\\"')}"`,
+      { timeout: 6000 },
       (err, stdout) => {
-        const hasRule = !err && stdout.trim().length > 0;
-        res.json({
-          platform: 'win32',
-          port: actualPort,
-          status: hasRule ? 'OK' : 'WARN',
-          message: hasRule
-            ? `Đã tìm thấy rule Firewall cho cổng ${actualPort}.`
-            : `Chưa thấy rule riêng cho cổng ${actualPort}. Nếu học sinh không quét QR vào được, hãy cho phép Node/LAN Quiz qua Windows Firewall.`,
-          commandHint: `netsh advfirewall firewall add rule name="LANQuiz-${actualPort}" dir=in action=allow protocol=TCP localport=${actualPort}`,
-        });
+        const commandHint = `netsh advfirewall firewall add rule name="LANQuiz-${actualPort}" dir=in action=allow protocol=TCP localport=${actualPort} profile=any`;
+        if (err || !stdout.trim()) {
+          res.json({
+            platform: 'win32',
+            port: actualPort,
+            status: 'WARN',
+            blockedLikely: false,
+            message: 'Không thể đọc tự động trạng thái Windows Firewall.',
+            commandHint,
+            details: {
+              networkCategory: 'Unknown',
+              hasPortAllow: false,
+              hasNodeAllow: false,
+              hasNodeBlock: false,
+              nodePath: process.execPath,
+            },
+          });
+          return;
+        }
+
+        try {
+          const parsed = JSON.parse(stdout.trim()) as {
+            networkCategory: string;
+            hasPortAllow: boolean;
+            hasNodeAllow: boolean;
+            hasNodeBlock: boolean;
+          };
+          const hasAnyAllow = parsed.hasPortAllow || parsed.hasNodeAllow;
+          const blockedLikely =
+            parsed.hasNodeBlock ||
+            (parsed.networkCategory === 'Public' && !hasAnyAllow);
+
+          let message = `Tường lửa và mạng LAN đã sẵn sàng cho cổng ${actualPort}.`;
+          if (parsed.hasNodeBlock) {
+            message =
+              'Phát hiện quy tắc tường lửa đang chặn node.exe. Điện thoại sẽ không vào được cho đến khi bấm Mở quyền LAN hoặc chuyển Wi-Fi sang Private.';
+          } else if (parsed.networkCategory === 'Public' && !hasAnyAllow) {
+            message = `Wi-Fi đang ở chế độ Public và chưa mở cổng ${actualPort}. Điện thoại có thể quay vòng không tải được trang.`;
+          }
+
+          res.json({
+            platform: 'win32',
+            port: actualPort,
+            status: blockedLikely ? 'WARN' : 'OK',
+            blockedLikely,
+            message,
+            commandHint,
+            details: {
+              ...parsed,
+              nodePath: process.execPath,
+            },
+          });
+        } catch {
+          res.json({
+            platform: 'win32',
+            port: actualPort,
+            status: 'WARN',
+            blockedLikely: false,
+            message: 'Không thể phân tích trạng thái Windows Firewall.',
+            commandHint,
+          });
+        }
+      }
+    );
+  });
+
+  app.post('/api/system/firewall-allow', (_req, res) => {
+    const addr = httpServer.address();
+    const actualPort =
+      typeof addr === 'object' && addr ? addr.port : options.port ?? 3001;
+
+    if (process.platform !== 'win32') {
+      res.status(400).json({ error: 'Chỉ hỗ trợ trên Windows.' });
+      return;
+    }
+
+    const nodePath = process.execPath.replace(/'/g, "''");
+    const inner = [
+      `Get-NetFirewallApplicationFilter -Program '*node.exe' -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Action -eq 'Block' } | Remove-NetFirewallRule -ErrorAction SilentlyContinue`,
+      `netsh advfirewall firewall delete rule name='LANQuiz-${actualPort}' | Out-Null`,
+      `netsh advfirewall firewall add rule name='LANQuiz-${actualPort}' dir=in action=allow protocol=TCP localport=${actualPort} profile=any | Out-Null`,
+      `if (Test-Path '${nodePath}') { netsh advfirewall firewall delete rule name='LANQuiz-Node' | Out-Null; netsh advfirewall firewall add rule name='LANQuiz-Node' dir=in action=allow program='${nodePath}' profile=any | Out-Null }`,
+    ].join('; ');
+    const encoded = Buffer.from(inner, 'utf16le').toString('base64');
+
+    exec(
+      `powershell -NoProfile -NonInteractive -Command "Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}'"`,
+      { timeout: 30000 },
+      (err) => {
+        if (err) {
+          res.status(500).json({
+            error: 'Không thể tự động mở quyền (người dùng đã hủy UAC hoặc thiếu quyền Admin).',
+          });
+          return;
+        }
+        res.json({ ok: true });
       }
     );
   });

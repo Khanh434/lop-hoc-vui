@@ -193,6 +193,11 @@
   box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
 }
 
+.status-dot.warn {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+}
+
 .status-dot.off {
   background: var(--status-incident);
 }

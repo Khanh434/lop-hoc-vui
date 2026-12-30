@@ -12,8 +12,16 @@ interface FirewallStatus {
   platform: string;
   port: number;
   status: string;
+  blockedLikely?: boolean;
   message: string;
   commandHint?: string;
+  details?: {
+    networkCategory: string;
+    hasPortAllow: boolean;
+    hasNodeAllow: boolean;
+    hasNodeBlock: boolean;
+    nodePath: string;
+  };
 }
 
 export const SettingsPanel: React.FC<{
@@ -27,6 +35,9 @@ export const SettingsPanel: React.FC<{
   onToggleTranscreenWindowMode: (val: boolean) => void;
   soundEnabled: boolean;
   onToggleSoundEnabled: (val: boolean) => void;
+  onFixFirewall?: () => Promise<void>;
+  fixingFirewall?: boolean;
+  onFirewallChecked?: (status: FirewallStatus) => void;
 }> = ({
   teacherName,
   onTeacherNameChange,
@@ -38,6 +49,9 @@ export const SettingsPanel: React.FC<{
   onToggleTranscreenWindowMode,
   soundEnabled,
   onToggleSoundEnabled,
+  onFixFirewall,
+  fixingFirewall,
+  onFirewallChecked,
 }) => {
   const [nameInput, setNameInput] = useState(teacherName);
   const [interfaces, setInterfaces] = useState<NetworkIface[]>([]);
@@ -109,6 +123,14 @@ export const SettingsPanel: React.FC<{
   const checkFirewall = async () => {
     const res = await apiFetch<FirewallStatus>('/api/system/firewall-check');
     setFirewall(res);
+    onFirewallChecked?.(res);
+  };
+
+  const handleOneClickFix = async () => {
+    if (onFixFirewall) {
+      await onFixFirewall();
+    }
+    await checkFirewall();
   };
 
   return (
@@ -231,17 +253,38 @@ export const SettingsPanel: React.FC<{
 
         <div className="surface-card" style={{ minWidth: 0 }}>
           <h3 style={{ marginTop: 0 }}>Kiểm tra Tường lửa Windows</h3>
-          <button className="lq-btn lq-btn-secondary" style={{ borderRadius: 10 }} onClick={checkFirewall}>
-            <ShieldCheck size={16} />
-            <span>Kiểm tra trạng thái tường lửa</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="lq-btn lq-btn-secondary" style={{ borderRadius: 10 }} onClick={checkFirewall}>
+              <ShieldCheck size={16} />
+              <span>Kiểm tra trạng thái tường lửa</span>
+            </button>
+            <button
+              className="lq-btn lq-btn-primary"
+              style={{ borderRadius: 10 }}
+              disabled={fixingFirewall}
+              onClick={handleOneClickFix}
+            >
+              <ShieldCheck size={16} />
+              <span>{fixingFirewall ? 'Đang mở quyền...' : 'Mở quyền kết nối LAN (1 chạm)'}</span>
+            </button>
+          </div>
 
           {firewall && (
-            <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', maxWidth: '100%' }}>
+            <div style={{ marginTop: 14, padding: 14, borderRadius: 12, background: firewall.status === 'OK' ? '#f0fdf4' : '#fffbeb', border: `1px solid ${firewall.status === 'OK' ? '#86efac' : '#fcd34d'}`, maxWidth: '100%' }}>
               <div style={{ fontWeight: 700, marginBottom: 4 }}>
                 {firewall.status === 'OK' ? 'Hợp lệ' : 'Cần chú ý'} (Cổng {firewall.port})
               </div>
               <div style={{ fontSize: 13 }}>{firewall.message}</div>
+              {firewall.details && (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(15, 23, 42, 0.08)', fontSize: 12, color: '#334155', display: 'grid', gap: 4 }}>
+                  <div><strong>Thông tin nâng cao:</strong></div>
+                  <div>• Loại mạng hiện tại (Profile): <strong>{firewall.details.networkCategory}</strong></div>
+                  <div>• Rule cho phép cổng {firewall.port}: <strong>{firewall.details.hasPortAllow ? 'Đã mở' : 'Chưa mở'}</strong></div>
+                  <div>• Rule cho phép Node.js: <strong>{firewall.details.hasNodeAllow ? 'Có' : 'Không'}</strong></div>
+                  <div>• Rule chặn Node.js (Block): <strong style={{ color: firewall.details.hasNodeBlock ? '#dc2626' : '#16a34a' }}>{firewall.details.hasNodeBlock ? 'Đang chặn' : 'Không có'}</strong></div>
+                  <div style={{ wordBreak: 'break-all' }}>• Tiến trình: <code>{firewall.details.nodePath}</code></div>
+                </div>
+              )}
               {firewall.commandHint && (
                 <div style={{ marginTop: 10 }}>
                   <pre

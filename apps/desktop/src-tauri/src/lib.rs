@@ -228,6 +228,45 @@ async fn close_stage_window(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn open_lan_firewall(app: AppHandle, port: u16) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let (node_bin, _, _) = resolve_server_paths(&app);
+        let escaped_node = node_bin.replace('\'', "''");
+        let inner = format!(
+            "Get-NetFirewallApplicationFilter -Program '*node.exe' -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object {{ $_.Action -eq 'Block' }} | Remove-NetFirewallRule -ErrorAction SilentlyContinue; netsh advfirewall firewall delete rule name='LANQuiz-{p}' | Out-Null; netsh advfirewall firewall add rule name='LANQuiz-{p}' dir=in action=allow protocol=TCP localport={p} profile=any | Out-Null; if (Test-Path '{n}') {{ netsh advfirewall firewall delete rule name='LANQuiz-Node' | Out-Null; netsh advfirewall firewall add rule name='LANQuiz-Node' dir=in action=allow program='{n}' profile=any | Out-Null }}",
+            p = port,
+            n = escaped_node
+        );
+        let escaped_inner = inner.replace('"', "`\"");
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!(
+                "Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command \"{}\"'" ,
+                escaped_inner
+            ),
+        ]);
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        let status = cmd
+            .status()
+            .map_err(|e| format!("Không thể mở hộp thoại cấp quyền: {}", e))?;
+        if !status.success() {
+            return Err("Người dùng đã hủy hoặc không đủ quyền Quản trị.".to_string());
+        }
+        return Ok("ok".to_string());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, port);
+        Ok("unsupported".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -238,7 +277,8 @@ pub fn run() {
             get_monitors_info,
             save_text_file,
             open_stage_window,
-            close_stage_window
+            close_stage_window,
+            open_lan_firewall
         ])
         .on_window_event(|window, event| {
             if window.label() == "teacher" {

@@ -58,6 +58,13 @@ export const TeacherPage: React.FC = () => {
   const [serverReady, setServerReady] = useState(false);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showQrHelp, setShowQrHelp] = useState(false);
+  const [firewallStatus, setFirewallStatus] = useState<{
+    status: string;
+    blockedLikely?: boolean;
+    message: string;
+  } | null>(null);
+  const [fixingFirewall, setFixingFirewall] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
   const [hasSecondaryMonitor, setHasSecondaryMonitor] = useState(!isTauriEnv());
@@ -87,11 +94,37 @@ export const TeacherPage: React.FC = () => {
   const socketRef = useRef<Socket | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
+  const loadFirewallStatus = async () => {
+    try {
+      const fw = await apiFetch<{ status: string; blockedLikely?: boolean; message: string }>('/api/system/firewall-check');
+      setFirewallStatus(fw);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenLanFirewall = async () => {
+    setFixingFirewall(true);
+    try {
+      if (isTauriEnv()) {
+        await tauriInvoke('open_lan_firewall', { port: networkInfo?.port || 3001 });
+      } else {
+        await apiFetch('/api/system/firewall-allow', { method: 'POST' });
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Không thể mở quyền tường lửa.');
+    } finally {
+      setFixingFirewall(false);
+      await loadFirewallStatus();
+    }
+  };
+
   const loadNetworkInfo = async () => {
     try {
       const info = await apiFetch<NetworkInfo>('/api/network/info');
       setNetworkInfo(info);
       setServerReady(true);
+      loadFirewallStatus();
       return true;
     } catch {
       setServerReady(false);
@@ -424,9 +457,15 @@ export const TeacherPage: React.FC = () => {
           isSessionActive={isSessionActive}
           isScrolled={isScrolled}
           networkInfo={networkInfo}
+          firewallWarning={firewallStatus}
+          fixingFirewall={fixingFirewall}
+          onFixFirewall={handleOpenLanFirewall}
           onRefreshNetwork={loadNetworkInfo}
           onToggleLan={handleToggleLan}
-          onOpenQr={() => setShowQrModal(true)}
+          onOpenQr={() => {
+            setShowQrHelp(false);
+            setShowQrModal(true);
+          }}
         />
 
         {/* Layer 2: Main Scrollable Content */}
@@ -471,6 +510,9 @@ export const TeacherPage: React.FC = () => {
               onToggleTranscreenWindowMode={setTranscreenWindowMode}
               soundEnabled={soundEnabled}
               onToggleSoundEnabled={setSoundEnabled}
+              onFixFirewall={handleOpenLanFirewall}
+              fixingFirewall={fixingFirewall}
+              onFirewallChecked={(fw) => setFirewallStatus(fw)}
             />
           )}
 
@@ -723,9 +765,57 @@ export const TeacherPage: React.FC = () => {
           >
             <div className="surface-card" style={{ width: 380, textAlign: 'center', padding: 24 }} onClick={(e) => e.stopPropagation()}>
               <h3 style={{ margin: '0 0 12px' }}>Quét mã vào phòng thi</h3>
-              <img src={networkInfo.qrDataUrl} alt="Mã QR" style={{ width: 230, height: 230 }} />
-              <div style={{ fontSize: 12, margin: '8px 0 16px', color: 'var(--vd-mute)', wordBreak: 'break-all' }}>
-                {networkInfo.joinUrl}
+              <img
+                src={networkInfo.qrDataUrl}
+                alt="Mã QR"
+                title={networkInfo.joinUrl}
+                style={{ width: 230, height: 230, cursor: 'help' }}
+              />
+              <div style={{ margin: '10px 0 14px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowQrHelp((v) => !v)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#2563eb',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  Không thể kết nối?
+                </button>
+                {showQrHelp && (
+                  <div
+                    style={{
+                      marginTop: 10,
+                      padding: 12,
+                      borderRadius: 10,
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      color: '#1e3a8a',
+                      fontSize: 12.5,
+                      lineHeight: 1.45,
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div>
+                      Nếu điện thoại quay vòng không vào được, hãy chuyển Wi-Fi sang Private hoặc bấm Mở quyền LAN
+                    </div>
+                    <button
+                      type="button"
+                      className="lq-btn lq-btn-primary"
+                      style={{ marginTop: 8, width: '100%', minHeight: 34, fontSize: 12.5, borderRadius: 8 }}
+                      disabled={fixingFirewall}
+                      onClick={handleOpenLanFirewall}
+                    >
+                      {fixingFirewall ? 'Đang mở quyền...' : 'Mở quyền kết nối LAN (1 chạm)'}
+                    </button>
+                  </div>
+                )}
               </div>
               <button className="lq-btn lq-btn-primary" style={{ borderRadius: 10 }} onClick={() => setShowQrModal(false)}>
                 Đóng

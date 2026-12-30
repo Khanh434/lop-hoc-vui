@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, Copy, Check, Power, QrCode } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, Copy, Check, Power, QrCode, ShieldCheck } from 'lucide-react';
 
 interface NetworkInfo {
   selectedIp: string;
   port: number;
   joinUrl: string;
+}
+
+interface FirewallWarning {
+  blockedLikely?: boolean;
+  message: string;
 }
 
 interface FloatingControlPillProps {
@@ -14,6 +19,9 @@ interface FloatingControlPillProps {
   isSessionActive: boolean;
   isScrolled: boolean;
   networkInfo: NetworkInfo | null;
+  firewallWarning?: FirewallWarning | null;
+  fixingFirewall?: boolean;
+  onFixFirewall?: () => void;
   onRefreshNetwork: () => void;
   onToggleLan: () => void;
   onOpenQr: () => void;
@@ -25,6 +33,9 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
   isSessionActive,
   isScrolled,
   networkInfo,
+  firewallWarning,
+  fixingFirewall,
+  onFixFirewall,
   onRefreshNetwork,
   onToggleLan,
   onOpenQr,
@@ -63,6 +74,8 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
 
   const isCollapsed = isScrolled && !manualExpanded && !showPopover;
   const isOnline = lanEnabled && serverReady;
+  const hasFirewallWarn = isOnline && Boolean(firewallWarning?.blockedLikely);
+  const dotClass = !isOnline ? 'off' : hasFirewallWarn ? 'warn' : 'on';
 
   return (
     <div ref={containerRef} className="floating-controls" style={{ right: isCollapsed ? 10 : 18 }}>
@@ -94,7 +107,7 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
           >
             <ChevronLeft size={18} />
             <span
-              className={`status-dot ${isOnline ? 'on' : 'off'}`}
+              className={`status-dot ${dotClass}`}
               style={{
                 position: 'absolute',
                 top: 2,
@@ -131,7 +144,13 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
                   onRefreshNetwork();
                   setShowPopover((v) => !v);
                 }}
-                title={isOnline ? 'Máy chủ đang bật' : 'Máy chủ đang tắt'}
+                title={
+                  !isOnline
+                    ? 'Máy chủ đang tắt'
+                    : hasFirewallWarn
+                      ? firewallWarning?.message
+                      : 'Máy chủ đang bật'
+                }
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -147,7 +166,7 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
                   color: 'var(--vd-ink)',
                 }}
               >
-                <span className={`status-dot ${isOnline ? 'on' : 'off'}`} />
+                <span className={`status-dot ${dotClass}`} />
                 <span>{isOnline ? 'Máy chủ bật' : 'Máy chủ tắt'}</span>
               </button>
 
@@ -203,9 +222,40 @@ export const FloatingControlPill: React.FC<FloatingControlPillProps> = ({
                 }}
               >
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>Trạng thái máy chủ LAN</div>
-                <div style={{ fontSize: 13, color: 'var(--vd-mute)', marginBottom: 12 }}>
+                <div style={{ fontSize: 13, color: 'var(--vd-mute)', marginBottom: hasFirewallWarn ? 10 : 12 }}>
                   {networkInfo ? `${networkInfo.selectedIp}:${networkInfo.port}` : 'Đang kết nối...'}
                 </div>
+                {hasFirewallWarn && firewallWarning && (
+                  <div
+                    style={{
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      color: '#92400e',
+                      borderRadius: 10,
+                      padding: 10,
+                      fontSize: 12,
+                      lineHeight: 1.45,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                      <AlertTriangle size={14} />
+                      <span>Có thể bị chặn kết nối LAN</span>
+                    </div>
+                    <div>{firewallWarning.message}</div>
+                    {onFixFirewall && (
+                      <button
+                        className="lq-btn lq-btn-primary"
+                        style={{ marginTop: 8, width: '100%', minHeight: 32, fontSize: 12 }}
+                        disabled={fixingFirewall}
+                        onClick={onFixFirewall}
+                      >
+                        <ShieldCheck size={14} />
+                        <span>{fixingFirewall ? 'Đang mở quyền...' : 'Mở quyền kết nối LAN (1 chạm)'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <button
                     className={`lq-btn ${lanEnabled ? 'lq-btn-danger' : 'lq-btn-success'}`}
